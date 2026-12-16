@@ -113,7 +113,9 @@ object ComposeApp {
                             }
                             val scope = rememberCoroutineScope()
                             val keyHandler = remember {
-                                KeyboardActionHandler(PlatformContext.INSTANCE, scope, windowState.windowId)
+                                KeyboardActionHandler(PlatformContext.INSTANCE, scope, windowState.windowId) {
+                                    UiState.closeWindow(windowState.windowId)
+                                }
                             }
                             val browserBack = remember { BrowserBackShortcut() }
                             Window(
