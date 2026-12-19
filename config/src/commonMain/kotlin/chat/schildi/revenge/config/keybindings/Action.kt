@@ -280,6 +280,7 @@ sealed interface Action {
         CopyFormattedBody,
         CopyEventSource,
         ViewEventSource(aliases = listOf("viewEventSource")),
+        CopyEventSourceContent,
         CopyRawEventSource,
         ViewRawEventSource,
         CopyRedactedEventSource,
