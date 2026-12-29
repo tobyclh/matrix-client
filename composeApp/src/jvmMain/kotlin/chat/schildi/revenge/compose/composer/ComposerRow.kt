@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -252,7 +253,7 @@ fun ComposerRow(
                         features = if (format == ComposerFormat.MARKDOWN) markdownFeatures else emptySet(),
                         allowFormattedPaste = format == ComposerFormat.MARKDOWN,
                         allowPasteRoomMentions = viewModel.canPingRoom.collectAsState().value,
-                        readOnly = isSendInProgress,
+                        inputTransformation = if (isSendInProgress) rejectAllInput else null,
                         modifier = Modifier
                             .weight(1f)
                             .background(MaterialTheme.colorScheme.surface, Dimens.Conversation.Composer.shape)
@@ -453,6 +454,8 @@ private fun AddAttachmentButton(
         }
     }
 }
+
+private val rejectAllInput = InputTransformation { revertAllChanges() }
 
 private fun DraftType.needsClearButton() = when (this) {
     // Default composer type

@@ -349,6 +349,29 @@ fun ConversationScreen(
 
         // Reverse layout keeps the current viewport anchored while live messages arrive.
         val renderedItems = remember(timelineItems) { timelineItems.reversed().toPersistentList() }
+        var scrolledToEvent by rememberSaveable(conversationKey) { mutableStateOf<String?>(null) }
+        val targetEvent = viewModel.targetEvent.collectAsState().value
+        val targetKey = targetEvent?.toString()
+        // Resolve the initial position before the lazy list measures its first row (upstream a9b31b87).
+        val targetIndex = remember(targetEvent, timelineItems, forwardPaginationStatus) {
+            if (targetEvent == null) null else
+            when(targetEvent) {
+                is EventJumpTarget.Event -> timelineItems.indexOfFirst { item ->
+                    (item.item as? MatrixTimelineItem.Event)?.eventId == targetEvent.eventId
+                }.let {
+                    if (it >= 0) {
+                        // Reverse list not applied here yet
+                        timelineItems.size - it - 1
+                    } else {
+                        null
+                    }
+                }
+                is EventJumpTarget.Index -> targetEvent.index.takeIf {
+                    forwardPaginationStatus?.hasMoreToLoad == false && it in 0..<timelineItems.size
+                }
+            }
+        }
+        val targetOffset = if (targetEvent is EventJumpTarget.Event) -density.run { contentHeight.roundToPx() } / 2 else 0
         val listState = rememberSaveable(
             conversationKey,
             saver = listSaver(
@@ -364,15 +387,12 @@ fun ConversationScreen(
                     LazyListState(restoredIndex.takeIf { it >= 0 } ?: index as Int, offset as Int)
                 },
             ),
-        ) { LazyListState() }
+        ) { LazyListState(targetIndex ?: 0, if (targetIndex == null) 0 else targetOffset) }
         DisposableEffect(viewModel, listState) {
             onDispose {
                 viewModel.savePreview(listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
             }
         }
-        var scrolledToEvent by rememberSaveable(conversationKey) { mutableStateOf<String?>(null) }
-        val targetEvent = viewModel.targetEvent.collectAsState().value
-        val targetKey = targetEvent?.toString()
         var pinAnchor by remember(targetEvent) { mutableStateOf<Int?>(null) }
         LaunchedEffect(targetEvent, listState) {
             if (targetEvent is EventJumpTarget.Event && targetEvent.fromPin) {
@@ -396,27 +416,14 @@ fun ConversationScreen(
                 // Ignore / keep last
                 return@SideEffect
             }
-            val index = when(targetEvent) {
-                is EventJumpTarget.Event -> timelineItems.indexOfFirst { item ->
-                    (item.item as? MatrixTimelineItem.Event)?.eventId == targetEvent.eventId
-                }.let {
-                    if (it >= 0) {
-                        // Reverse list not applied here yet
-                        timelineItems.size - it - 1
-                    } else {
-                        null
-                    }
-                }
-                is EventJumpTarget.Index -> targetEvent.index.takeIf {
-                    forwardPaginationStatus?.hasMoreToLoad == false && it in 0..<timelineItems.size
-                }
-            }
+            val index = targetIndex
             if (index == null) {
                 Logger.withTag("ConversationScreen").w("Cannot find target event $targetEvent in ${timelineItems.size} items")
             } else if (index != pinAnchor && (targetKey != scrolledToEvent || !listState.isScrollInProgress)) {
                 Logger.withTag("ConversationScreen").d("Targetting $index for $targetEvent")
-                val offset = if (targetEvent is EventJumpTarget.Index) 0 else density.run { contentHeight.roundToPx() } / 2
-                listState.requestScrollToItem(index, scrollOffset = -offset)
+                if (listState.firstVisibleItemIndex != index || listState.firstVisibleItemScrollOffset != targetOffset) {
+                    listState.requestScrollToItem(index, scrollOffset = targetOffset)
+                }
                 if (targetEvent is EventJumpTarget.Event && targetEvent.fromPin) pinAnchor = index
                 scrolledToEvent = targetKey
             }
