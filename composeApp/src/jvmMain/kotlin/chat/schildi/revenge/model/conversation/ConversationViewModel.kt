@@ -470,6 +470,14 @@ class ConversationViewModel(
         return PreviewVersion(summary.latestEventTimestamp ?: return null, summary.latestEvent.hashCode(), timelineFilterSettings.value)
     }
 
+    internal val snapshots = UiState.currentClientFor(sessionId)?.let(ConversationSnapshots::forClient)
+
+    internal fun preparedSnapshot(): List<PreparedRow>? {
+        if (timelineParams != null || snapshots?.client !== UiState.currentClientFor(sessionId)) return null
+        val settings = previewVersion()?.filters ?: return null
+        return snapshots?.get(roomId, snapshotVersion(previewKey, settings) ?: return null)
+    }
+
     internal fun recentLines(): List<PreviewLine>? {
         val client = UiState.currentClientFor(sessionId) ?: return null
         return recentConversations.get(previewKey, client, previewVersion() ?: return null)
@@ -1006,12 +1014,34 @@ class ConversationViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), persistentMapOf())
 
+    // Debounce bursts of SDK diffs. No SDK event, callback or view model escapes into the cache.
+    init {
+        if (timelineParams == null && snapshots != null) {
+            viewModelScope.launch(Dispatchers.Default) {
+                activeTimelineState.collectLatest { state ->
+                    if (state == null || !state.isLive || state.mergeOffset >= 0) return@collectLatest
+                    kotlinx.coroutines.delay(250)
+                    if (snapshots.client !== UiState.currentClientFor(sessionId)) return@collectLatest
+                    val version = snapshotVersion(previewKey, timelineFilterSettings.value)
+                    val rows = if (version == null) emptyList() else snapshotRows(state.items, sessionId)
+                    snapshots.save(roomId, version, rows)
+                    opening?.mark("snapshotPrepared", rows.size)
+                }
+            }
+        }
+    }
+
     private val parsedBodies = ParsedBodies()
+    private var seededSnapshot = false
 
     internal val presentation = combine(
         rawTimelineItems,
         searchQuery
     ) { items, query ->
+        if (!seededSnapshot && !items.isNullOrEmpty()) {
+            seededSnapshot = true
+            preparedSnapshot()?.let(parsedBodies::seed)
+        }
         parsedBodies.beginBatch()
         if (query.isNullOrBlank() || items == null) {
             items

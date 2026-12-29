@@ -102,6 +102,12 @@ class ParsedBodies {
     private var current = mutableMapOf<Key, MatrixBodyParseResult>()
     private var characters = 0
 
+    internal fun seed(rows: List<PreparedRow>) {
+        for ((row, text) in rows) {
+            current[Key(row.body, row.html, row.mention)] = text
+        }
+    }
+
     fun beginBatch() {
         previous = current
         current = mutableMapOf()

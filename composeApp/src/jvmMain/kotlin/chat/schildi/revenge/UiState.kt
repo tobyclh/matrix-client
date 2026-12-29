@@ -221,6 +221,7 @@ object UiState {
         }
         emit(sessions.associateBy { it.sessionId }.toPersistentHashMap())
     }.onEach {
+        chat.schildi.revenge.model.conversation.ConversationSnapshots.retain(it)
         chat.schildi.revenge.model.conversation.recentConversations.retainClients(it)
         chat.schildi.revenge.model.conversation.idleRooms.discardIf { key, owner -> it[key.session] !== owner }
     }.stateIn(scope, SharingStarted.Eagerly, persistentHashMapOf())

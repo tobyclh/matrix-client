@@ -29,6 +29,7 @@ internal class RoomHandoff private constructor(
         fun start(session: SessionId, room: RoomId) {
             val client = UiState.currentClientFor(session) ?: return
             val key = ConversationKey(session, room, null)
+            ConversationSnapshots.forClient(client)?.request(room)
             if (idleRooms.contains(key)) return
             val filters = buildScTimelineFilterSettings { RevengePrefs.getCachedOrDefaultValue(it) }
             val request = RoomHandoff(client, key, filters)
