@@ -45,6 +45,7 @@ import chat.schildi.revenge.Dimens
 import chat.schildi.revenge.LocalDestinationState
 import chat.schildi.revenge.UiState
 import chat.schildi.revenge.model.conversation.RoomHandoff
+import chat.schildi.revenge.model.conversation.UnreadThreadLookup
 import chat.schildi.revenge.actions.ActionResult
 import chat.schildi.revenge.actions.FocusRole
 import chat.schildi.revenge.actions.buildNavigationActionProvider
@@ -144,7 +145,14 @@ fun InboxRow(
                                 } else {
                                     null
                                 }
-                            )
+                            ).also { destination ->
+                                if (destination.openAtUnreadThread) {
+                                    val client = UiState.currentClientFor(room.sessionId)
+                                    if (client != null) {
+                                        destination.unreadThreadLookup = UnreadThreadLookup.start(client, room.summary.roomId)
+                                    }
+                                }
+                            }
                         },
                     )
                     .padding(

@@ -1,6 +1,7 @@
 package chat.schildi.revenge.compose.destination.conversation
 
 import chat.schildi.revenge.RoomOpenTrace
+import chat.schildi.revenge.model.conversation.confirmedMainTimeline
 import chat.schildi.revenge.traceRoomDraw
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -132,17 +133,18 @@ fun ConversationScreen(
     contentModifier: Modifier = Modifier,
 ) {
     val destinationState = LocalDestinationState.current
-    if (destination.openAtUnreadThread && destination.timelineParams == null && destinationState != null) {
+    val contentDestination = if (destination.openAtUnreadThread && destination.timelineParams == null && destinationState != null) {
         val useDetailsPane = ScPrefs.PREFER_CONVERSATION_DETAILS_SPLIT.value() &&
             ScPrefs.ALLOW_THREADS_IN_DETAILS_PANE.value()
-        LaunchedEffect(destination, useDetailsPane) {
-            val threadId = UiState.currentClientFor(destination.sessionId)
-                ?.latestUnreadThread(destination.roomId)
+        val client = UiState.currentClientFor(destination.sessionId)
+        val lookup = remember(destination, client) { destination.unreadThreadLookup?.forClient(client) }
+        val conversation = remember(destination) { destination.copy(openAtUnreadThread = false) }
+        LaunchedEffect(destination, useDetailsPane, client) {
+            val threadId = (lookup?.await() ?: client?.latestUnreadThread(destination.roomId))
                 ?.onFailure { Logger.w(it) { "Failed to find unread thread in ${destination.roomId}" } }
                 ?.getOrNull()
             val state = destinationState.state.value
             if (state.destination != destination) return@LaunchedEffect
-            val conversation = destination.copy(openAtUnreadThread = false)
             val resolved = if (threadId == null) {
                 conversation
             } else {
@@ -158,10 +160,24 @@ fun ConversationScreen(
             }
             destinationState.replaceWith(state.copy(destination = resolved, titleOverride = null))
         }
-        SplashScreenContent(modifier.then(contentModifier))
-        return
-    }
+        if (lookup?.confirmedMainTimeline() != true) {
+            SplashScreenContent(modifier.then(contentModifier))
+            return
+        }
+        conversation
+    } else destination
 
+    // Keep the same composition and model when the holder clears openAtUnreadThread.
+    ConversationContent(contentDestination, modifier, contentModifier)
+}
+
+@Composable
+private fun ConversationContent(
+    destination: Destination.Conversation,
+    modifier: Modifier,
+    contentModifier: Modifier,
+) {
+    val destinationState = LocalDestinationState.current
     if (!destination.preferDetailsPane && requireSinglePaneLayout(DestinationEnum.ConversationDetailsSplit, ScPrefs.PREFER_CONVERSATION_DETAILS_SPLIT) { conversation ->
             Destination.ConversationDetailsMultiPane(
                 conversation = conversation,

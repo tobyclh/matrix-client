@@ -3,6 +3,7 @@ package chat.schildi.revenge
 import chat.schildi.resources.ComposableStringHolder
 import chat.schildi.resources.StringResourceHolder
 import chat.schildi.revenge.config.keybindings.DestinationEnum
+import chat.schildi.revenge.model.conversation.UnreadThreadLookup
 import com.beeper.android.messageformat.MatrixToLink
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomAlias
@@ -117,6 +118,10 @@ sealed interface Destination {
         val openAtUnreadThread: Boolean = false,
         val threadJump: ThreadJump? = null,
     ) : WithRoom {
+        // Only the original inbox navigation can reuse this tap's lookup.
+        @Transient
+        internal var unreadThreadLookup: UnreadThreadLookup? = null
+
         override fun key() = copy(threadJump = null).toString()
 
         val preferDetailsPane = when (timelineParams) {
