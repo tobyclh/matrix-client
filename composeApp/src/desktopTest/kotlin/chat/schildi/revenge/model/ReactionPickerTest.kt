@@ -30,6 +30,11 @@ class ReactionPickerTest {
             filterEmojis(catalog, emptyList(), text, category).flatMap { it.items }.map { it.reactionKey }
         assertTrue(search("").size > 1000)
         assertContains(search(":+1:"), "👍")
+        assertEquals("☕", search(":coffee:").first())
+        assertEquals(setOf("☕", uri), search("ESPRESSO").toSet())
+        assertContains(search("party"), "🎉")
+        assertEquals("✅", search("white check-mark").first())
+        assertEquals("👎", search(":-1:").first())
         assertContains(search("grinning", "Smileys"), "😀")
         assertEquals(listOf(uri), search("BREW", "Office"))
         assertEquals(listOf(uri), search("espresso", "Office"))

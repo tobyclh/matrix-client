@@ -38,7 +38,7 @@ private val unicodeSections by lazy {
     ).map { (name, emojis) ->
         name to emojis.map { emoji ->
             val (value, description) = emoji.details
-            ComposerEmojiSuggestion(value, emoji.details.reactionAliases(), description)
+            ComposerEmojiSuggestion(value, emoji.details.reactionAliases() + extraEmojiAliases[value.replace("\uFE0F", "")].orEmpty(), description)
         }
     }
 }
@@ -127,45 +127,21 @@ class ComposerSuggestionsProvider(
                     return@combine ComposerSuggestionsState(suggestions.toImmutableList())
                 }
 
-                // Emojis
-                val emojiSuggestion = if (query.allowsCustomEmote) {
-                    emojiCatalog.filter { it.aliases.any { it.contains(shortcodePrefix, ignoreCase = true) } }
-                } else {
-                    emptyList()
-                }
-                // Custom emotes / stickers
-                val customEmoteSuggestions = imagePacks?.flatMap { (pack, source) ->
+                val term = shortcodePrefix.emojiTerm()
+                val custom = imagePacks.orEmpty().asSequence().flatMap { (pack, source) ->
                     if (query.allowsCustomEmote && pack.supportsCustomEmoji ||
                         query.type == DraftType.STICKER && pack.supportsSticker) {
-                        pack.images.toList().filter { (shortcode, image) ->
-                            shortcode.contains(shortcodePrefix, ignoreCase = true)
-                                    || image.body?.contains(shortcodePrefix, ignoreCase = true) == true
-                        }.map {
-                            ComposerCustomEmoteSuggestion(
-                                ImagePackImageSource(source, pack.pack),
-                                it.first,
-                                it.second
-                            )
+                        val origin = ImagePackImageSource(source, pack.pack)
+                        pack.images.asSequence().filter { (code, image) ->
+                            code.emojiTerm().contains(term) || image.body?.emojiTerm()?.contains(term) == true
+                        }.map { (code, image) ->
+                            ComposerCustomEmoteSuggestion(origin, code, image)
                         }
-                    } else {
-                        emptyList()
-                    }
-                }.orEmpty()
-                // Combined
-                val usageCounts = recentEmojis.associate { it.emoji to it.count }
-                val byUsage = compareByDescending<ComposerSuggestion> {
-                    if (it is ComposerEmojiSuggestion) usageCounts[it.value] ?: 0uL else 0uL
+                    } else emptySequence()
                 }
-                val suggestionsSorted = (emojiSuggestion + customEmoteSuggestions).sortedWith(byUsage.thenBy {
-                    val keys = when (it) {
-                        is ComposerCustomEmoteSuggestion -> listOfNotNull(it.shortcode, it.image.body)
-                        is ComposerEmojiSuggestion -> it.aliases
-                        else -> emptyList()
-                    }
-                    keys.minOf {
-                        it.indexOf(shortcodePrefix).takeIf { it >= 0 } ?: Int.MAX_VALUE
-                    }
-                })
+                val standard = if (query.allowsCustomEmote) emojiCatalog.asSequence() else emptySequence()
+                val suggestionsSorted = searchEmoji(standard + custom, shortcodePrefix,
+                    recentEmojis.associate { it.emoji to it.count })
                 ComposerSuggestionsState(suggestionsSorted.toImmutableList())
             }
             else -> ComposerSuggestionsState()

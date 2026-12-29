@@ -68,6 +68,7 @@ data class ComposerEmojiSuggestion(
 ) : ComposerSuggestion {
     override val shouldAppendSpace = false
     override val hint: ComposableStringHolder? = description?.toStringHolder()
+    internal val searchTerms = (aliases + listOfNotNull(value, description)).map { it.emojiTerm() }.distinct()
     override val renderKey = "emoji/$value"
     override val buildDraftEntity = null
 }
@@ -82,6 +83,7 @@ data class ComposerCustomEmoteSuggestion(
         image.body,
         source?.info?.displayName,
     ).takeIf { it.isNotEmpty() }?.joinToString(separator = " | ")?.toStringHolder()
+    internal val searchTerms by lazy { listOfNotNull(shortcode, image.body).map { it.emojiTerm() } }
     override val value = ":$shortcode:"
     override val previewImage = InlineImageInfo(
         image.url,

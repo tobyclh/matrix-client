@@ -85,15 +85,40 @@ internal fun filterEmojis(
     if (term.isEmpty()) {
         return if (category == null && recent.isNotEmpty()) listOf(EmojiSection("Recent", recent)) + groups else groups
     }
-    return groups.mapNotNull { group ->
-        val results = group.items.filter { item ->
-            item.value.contains(term, true) || when (item) {
-                is ComposerEmojiSuggestion -> item.description?.contains(term, true) == true ||
-                    item.aliases.any { it.contains(term, true) }
-                is ComposerCustomEmoteSuggestion -> item.image.body?.contains(term, true) == true
-                else -> false
+    val usage = recent.mapIndexed { i, item -> item.reactionKey to (recent.size - i).toULong() }.toMap()
+    val matches = searchEmoji(groups.asSequence().flatMap { it.items }, term, usage)
+    return if (matches.isEmpty()) emptyList() else listOf(EmojiSection("Results", matches))
+}
+
+private val separators = Regex("[ _-]+")
+internal fun String.emojiTerm(): String {
+    val token = trim().trim(':').lowercase().replace("\uFE0F", "")
+    return if (token == "-1") token else token.replace(separators, " ")
+}
+
+internal fun searchEmoji(
+    items: Sequence<ComposerSuggestion>,
+    query: String,
+    usage: Map<String, ULong> = emptyMap(),
+): List<ComposerSuggestion> {
+    val term = query.emojiTerm()
+    return items.mapNotNull { item ->
+        val names = when (item) {
+            is ComposerEmojiSuggestion -> item.searchTerms
+            is ComposerCustomEmoteSuggestion -> item.searchTerms
+            else -> return@mapNotNull null
+        }
+        val rank = names.minOf { name ->
+            when {
+                name == term -> 0
+                name.startsWith(term) -> 1
+                name.contains(" $term") -> 2
+                name.contains(term) -> 3
+                else -> 4
             }
         }
-        if (results.isEmpty()) null else EmojiSection(group.title, results)
-    }
+        if (rank == 4) null else rank to item
+    }.sortedWith(compareBy<Pair<Int, ComposerSuggestion>> { it.first }
+        .thenByDescending { usage[it.second.reactionKey] ?: 0uL })
+        .map { it.second }.toList()
 }
