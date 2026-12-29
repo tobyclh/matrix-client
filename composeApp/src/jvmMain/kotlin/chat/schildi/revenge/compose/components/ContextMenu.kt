@@ -1,6 +1,5 @@
 package chat.schildi.revenge.compose.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,15 +15,14 @@ import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -125,55 +123,36 @@ fun WithContextMenu(
     content: @Composable () -> Unit,
 ) {
     val keyHandler = LocalKeyboardActionHandler.current
-    val currentMenu = keyHandler.currentOpenContextMenu.collectAsState().value
-    val expanded = currentMenu?.hasMenu(menuId) == true
-    val hasChild = expanded && currentMenu.menuId != menuId
-    var anchorBounds by remember { mutableStateOf<Rect?>(null) }
-    var pointerPositionOnOpen by remember { mutableStateOf<Offset?>(null) }
-    val density = LocalDensity.current
-
-    val containerColor = animateColorAsState(
-        if (hasChild) {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        }
-    ).value
-
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            pointerPositionOnOpen = keyHandler.lastPointerPosition
-        }
+    val menus = keyHandler.currentOpenContextMenu.collectAsState()
+    val currentMenu by remember(menus, menuId) {
+        derivedStateOf { menus.value?.takeIf { it.hasMenu(menuId) } }
     }
-
-    val offset = remember(pointerPositionOnOpen, anchorBounds) {
-        val anchor = anchorBounds
-        val position = pointerPositionOnOpen
-        if (anchor == null || position == null) {
-            DpOffset(0.dp, 0.dp)
-        } else {
-            val localX = (position.x - anchor.left).coerceAtLeast(0f)
-            with(density) {
-                DpOffset(localX.toDp(), 0.dp)
-            }
-        }
-    }
-
+    val expanded = currentMenu != null
+    val hasChild = expanded && currentMenu?.menuId != menuId
+    var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(
         modifier.onGloballyPositioned {
-            anchorBounds = it.boundsInWindow()
+            anchor = it
         }
     ) {
         // If we have selectable text, want to override that menu as well
         // TODO teach that menu some copy-selection item to replicate platform menu's functionality?
         WithPlatformTextContextMenuDisabled {
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { keyHandler.dismissContextMenu(menuId) },
-                containerColor = containerColor,
-                offset = offset,
-                content = popupContent,
-            )
+            if (expanded) {
+                val pointer = remember { keyHandler.lastPointerPosition }
+                val left = anchor?.takeIf { it.isAttached }?.boundsInWindow()?.left
+                val offset = if (pointer == null || left == null) DpOffset.Zero else with(LocalDensity.current) {
+                    DpOffset((pointer.x - left).coerceAtLeast(0f).toDp(), 0.dp)
+                }
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { keyHandler.dismissContextMenu(menuId) },
+                    containerColor = if (hasChild) MaterialTheme.colorScheme.surfaceContainerLow
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    offset = offset,
+                    content = popupContent,
+                )
+            }
             content()
         }
     }
@@ -187,7 +166,7 @@ fun WithContextMenu(
 @Composable
 fun WithContextMenu(
     focusId: Uuid,
-    entries: ImmutableList<ContextMenuEntry>,
+    entries: ImmutableList<ContextMenuEntry>?,
     modifier: Modifier = Modifier,
     menuId: Uuid = focusId,
     parentMenuId: Uuid? = null,
@@ -201,7 +180,7 @@ fun WithContextMenu(
         modifier = modifier,
         content = {
             content(
-                if (entries.isEmpty())
+                if (entries?.isEmpty() == true)
                     null
                 else
                     InteractionAction.ContextMenu(focusId, entries, menuId, parentMenuId)
@@ -209,7 +188,7 @@ fun WithContextMenu(
         },
         popupContent = {
             header?.invoke()
-            entries.forEach { entry ->
+            entries?.forEach { entry ->
                 ContextMenuDropdownMenuItem(
                     entry = entry,
                     focusId = focusId,

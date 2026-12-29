@@ -90,6 +90,7 @@ fun MessageBubble(
     isOwn: Boolean,
     timestamp: TimestampOverlayContent?,
     contentTextLayoutResult: TextLayoutResult? = null,
+    measuredText: (() -> TextLayoutResult?)? = null,
     allowTimestampOverlay: Boolean = true,
     isMediaOverlay: Boolean = false,
     modifier: Modifier = Modifier,
@@ -130,6 +131,7 @@ fun MessageBubble(
         ) {
             TimestampOverlayLayout(
                 contentTextLayoutResult = contentTextLayoutResult,
+                measuredText = measuredText,
                 allowTimestampOverlay = allowTimestampOverlay,
                 horizontalPadding = Dimens.Conversation.timestampHorizontalPaddingToText,
                 verticalPadding = Dimens.Conversation.timestampVerticalMarginToText,

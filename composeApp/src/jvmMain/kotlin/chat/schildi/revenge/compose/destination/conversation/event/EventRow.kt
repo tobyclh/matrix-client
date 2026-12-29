@@ -12,6 +12,7 @@ import chat.schildi.revenge.compose.composer.EmojiGlyph
 import chat.schildi.revenge.model.reactionKey
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -92,7 +93,13 @@ fun EventRow(
     val formatInteractionState = messageMetadata?.preFormattedContent?.let {
         rememberMatrixFormatInteractionState(it)
     }
-    val roomPermissions = viewModel.roomPermissions.collectAsState().value
+    // Messages always have actions. Resolve painters, speech state, pins and permissions only
+    // for the open menu. Keep its entries registered for hardware keyboard shortcuts.
+    val menus = LocalKeyboardActionHandler.current.currentOpenContextMenu.collectAsState()
+    val needsMenu = event.content !is MessageContent || remember(menus, focusId) {
+        derivedStateOf { menus.value?.hasMenu(focusId) == true }
+    }.value
+    val roomPermissions = if (needsMenu) viewModel.roomPermissions.collectAsState().value else null
     val currentThreadId = LocalThreadId.current
     val reactionHeader: (@Composable () -> Unit)? =
         if (roomPermissions?.canSendReactions == true && event.content is MessageContent &&
@@ -104,7 +111,7 @@ fun EventRow(
         }
     WithContextMenu(
         focusId,
-        event.contextMenu(
+        if (!needsMenu) null else event.contextMenu(
             viewModel.sessionId,
             viewModel.roomId,
             roomPermissions,

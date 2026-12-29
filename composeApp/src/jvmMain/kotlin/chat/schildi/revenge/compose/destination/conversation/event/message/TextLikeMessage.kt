@@ -126,7 +126,7 @@ fun TextLikeMessage(
         timestamp = timestamp,
         modifier = modifier,
         outlined = outlined,
-        contentTextLayoutResult = textLayoutResult.value,
+        measuredText = { textLayoutResult.value },
         allowTimestampOverlay = text.allowTimestampOverlay(),
     ) {
         inReplyTo?.let { ReplyContent(it, threadInfo) }
@@ -202,6 +202,16 @@ fun TextLikeMessageContent(
     overflow: TextOverflow = TextOverflow.Ellipsis,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
+    // Exact equality also excludes annotations such as links, spoilers and code spans.
+    if (text.inlineImages.isEmpty() && text.inlineTables.isEmpty() &&
+        remember(text.text) { text.text == AnnotatedString(text.text.text) }
+    ) {
+        Text(
+            text.text.text, modifier, color = textColor, style = textStyle, textAlign = textAlign,
+            maxLines = maxLines, overflow = overflow, onTextLayout = onTextLayout,
+        )
+        return
+    }
     val blockQuotes = remember(text) {
         text.text.getStringAnnotations("mx:BLOCK_QUOTE", 0, text.text.length)
     }

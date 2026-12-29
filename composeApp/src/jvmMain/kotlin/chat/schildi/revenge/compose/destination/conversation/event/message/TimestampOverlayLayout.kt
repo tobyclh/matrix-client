@@ -18,6 +18,7 @@ import kotlin.math.max
 @Composable
 fun TimestampOverlayLayout(
     contentTextLayoutResult: TextLayoutResult?,
+    measuredText: (() -> TextLayoutResult?)? = null,
     allowTimestampOverlay: Boolean,
     horizontalPadding: Dp,
     verticalPadding: Dp,
@@ -35,7 +36,7 @@ fun TimestampOverlayLayout(
                 modifier = modifier,
             )
         }
-        contentTextLayoutResult == null -> {
+        contentTextLayoutResult == null && measuredText == null -> {
             TimestampOverlayLayout(
                 content = content,
                 overlay = overlay,
@@ -44,7 +45,7 @@ fun TimestampOverlayLayout(
         }
         else -> {
             TimestampOverlayLayout(
-                textLayoutResult = contentTextLayoutResult,
+                textLayoutResult = measuredText ?: { contentTextLayoutResult },
                 horizontalPadding = horizontalPadding + nonTextWidth,
                 verticalPadding = verticalPadding,
                 content = content,
@@ -109,7 +110,7 @@ fun TimestampOverlayLayout(
  */
 @Composable
 fun TimestampOverlayLayout(
-    textLayoutResult: TextLayoutResult,
+    textLayoutResult: () -> TextLayoutResult?,
     horizontalPadding: Dp,
     verticalPadding: Dp,
     content: @Composable () -> Unit,
@@ -143,7 +144,8 @@ fun TimestampOverlayLayout(
         // Measure overlay
         val overlayPlaceable = overlayMeasurable.measure(constraints)
 
-        val lastLineWidth = textLayoutResult.lastLineRightIncludingPlaceholders()
+        // The child reports its final line during measurement. Reading here avoids a second composition.
+        val lastLineWidth = textLayoutResult()?.lastLineRightIncludingPlaceholders() ?: textPlaceable.width
         val maxAvailableWidth = constraints.maxWidth
 
         val lastLineWidthWithHorizontalOverlay = lastLineWidth + overlayPlaceable.width + horizontalPaddingPx
