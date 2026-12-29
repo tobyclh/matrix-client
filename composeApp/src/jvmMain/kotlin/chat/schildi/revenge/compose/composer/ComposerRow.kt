@@ -37,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.InsertEmoticon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -323,6 +324,25 @@ fun ComposerRow(
                             }
                         },
                     )
+                    if (draftState.type == DraftType.TEXT && draftState.attachment == null) {
+                        var showEmoji by remember(viewModel) { mutableStateOf(false) }
+                        val title = if (draftState.textContent.text.isEmpty() && draftState.editEventId == null)
+                            "Send emoji" else "Insert emoji"
+                        ScIconButton(
+                            onClick = { showEmoji = true },
+                            enabled = !isSendInProgress && !isLoadingAttachment,
+                            minWidth = Dimens.Conversation.Composer.buttonWidth,
+                            minHeight = Dimens.Conversation.Composer.buttonHeight,
+                        ) {
+                            Icon(Icons.Default.InsertEmoticon, title)
+                        }
+                        if (showEmoji) {
+                            EmojiPicker(viewModel, title, dismiss = { showEmoji = false }) {
+                                showEmoji = false
+                                viewModel.pickEmoji(it, actionContext)
+                            }
+                        }
+                    }
                     AnimatedVisibility(
                         draftState.type == DraftType.STICKER ||
                                 draftState.type == DraftType.TEXT && composerInfo?.canSendStickers == true &&

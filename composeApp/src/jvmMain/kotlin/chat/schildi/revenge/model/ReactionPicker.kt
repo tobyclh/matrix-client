@@ -1,0 +1,99 @@
+package chat.schildi.revenge.model
+
+import chat.schildi.matrixsdk.ImagePackImageSource
+import chat.schildi.matrixsdk.ImagePackImageWithRawInfo
+import java.util.Base64
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import chat.schildi.matrixsdk.ImagePackWithSource
+import chat.schildi.revenge.preferences.QUICK_REACTION_COUNT
+
+internal val ComposerSuggestion.reactionKey: String
+    get() = if (this is ComposerCustomEmoteSuggestion) image.url else value
+
+internal fun String.isCustomReaction() =
+    startsWith("mxc://") && !any(Char::isWhitespace) && substringAfter("mxc://").let {
+        it.substringBefore('/').isNotBlank() && it.substringAfter('/', "").isNotBlank()
+    }
+
+internal fun List<ImagePackWithSource>.packEmojis(wanted: Set<String>? = null) = sequence {
+    for ((pack, source) in this@packEmojis) {
+        if (!pack.supportsCustomEmoji) continue
+        val origin = ImagePackImageSource(source, pack.pack)
+        for ((code, image) in pack.images) {
+            if (wanted != null && image.url !in wanted) continue
+            if (image.url.isCustomReaction()) yield(ComposerCustomEmoteSuggestion(origin, code, image))
+        }
+    }
+}
+
+@Serializable
+internal data class RecentReaction(val key: String, val scope: String? = null, val shortcode: String? = null)
+
+// The preference reader strips surrounding quotes without unescaping TOML strings.
+internal fun encodeReactions(items: List<RecentReaction>): String =
+    "v1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(Json.encodeToString(items).toByteArray())
+
+internal fun decodeReactions(value: String?): List<RecentReaction> = when {
+    value.isNullOrBlank() -> emptyList()
+    !value.startsWith("v1:") -> value.split(' ').map { RecentReaction(it) }
+    else -> try {
+        Json.decodeFromString<List<RecentReaction>>(Base64.getUrlDecoder().decode(value.drop(3)).decodeToString())
+    } catch (_: IllegalArgumentException) {
+        emptyList()
+    }
+}
+
+internal fun bridgeEmoji(key: String, code: String?) = ComposerCustomEmoteSuggestion(
+    source = null,
+    shortcode = code?.trim(':')?.takeIf { it.isNotBlank() } ?: "custom",
+    image = ImagePackImageWithRawInfo(key),
+)
+
+// Resolve only the bounded history. Pack entries follow pack availability.
+// Images seen only on bridged messages stay within the originating workspace.
+internal fun quickReactions(
+    history: List<RecentReaction>,
+    usage: List<String>,
+    packs: List<ImagePackWithSource>,
+    scope: String? = null,
+): List<ComposerSuggestion> {
+    val wanted = history.map { it.key }.filterTo(mutableSetOf()) { it.isCustomReaction() }
+    val custom = if (wanted.isEmpty()) emptyMap() else packs.packEmojis(wanted).associateBy { it.image.url }
+    val recent = history.asSequence().mapNotNull {
+        when {
+            it.key !in wanted -> recentEmojiSuggestion(it.key)
+            it.key in custom -> custom[it.key]
+            scope != null && scope == it.scope -> bridgeEmoji(it.key, it.shortcode)
+            else -> null
+        }
+    }
+    val fallback = (usage.asSequence() + suggestedEmojis.asSequence()).mapNotNull(::recentEmojiSuggestion)
+    return (recent + fallback).distinctBy { it.reactionKey }.take(QUICK_REACTION_COUNT).toList()
+}
+
+internal data class EmojiSection(val title: String, val items: List<ComposerSuggestion>)
+
+internal fun filterEmojis(
+    catalog: List<EmojiSection>,
+    recent: List<ComposerSuggestion>,
+    query: String,
+    category: String?,
+): List<EmojiSection> {
+    val term = query.trim().removeSurrounding(":")
+    val groups = if (category == null) catalog else catalog.filter { it.title == category }
+    if (term.isEmpty()) {
+        return if (category == null && recent.isNotEmpty()) listOf(EmojiSection("Recent", recent)) + groups else groups
+    }
+    return groups.mapNotNull { group ->
+        val results = group.items.filter { item ->
+            item.value.contains(term, true) || when (item) {
+                is ComposerEmojiSuggestion -> item.description?.contains(term, true) == true ||
+                    item.aliases.any { it.contains(term, true) }
+                is ComposerCustomEmoteSuggestion -> item.image.body?.contains(term, true) == true
+                else -> false
+            }
+        }
+        if (results.isEmpty()) null else EmojiSection(group.title, results)
+    }
+}

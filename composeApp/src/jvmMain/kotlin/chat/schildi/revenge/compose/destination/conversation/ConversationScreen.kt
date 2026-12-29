@@ -41,6 +41,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import chat.schildi.revenge.compose.composer.EmojiPicker
+import chat.schildi.revenge.model.reactionKey
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -180,6 +182,14 @@ fun ConversationScreen(
     )
 
     publishTitle(viewModel)
+
+    viewModel.reactionTarget.collectAsState().value?.let { target ->
+        EmojiPicker(viewModel, "React", dismiss = { viewModel.reactionTarget.value = null }) {
+            if (viewModel.reactionTarget.compareAndSet(target, null)) {
+                viewModel.toggleReaction(target, it.reactionKey)
+            }
+        }
+    }
 
     var lastThreadJump by rememberSaveable(conversationKey) { mutableStateOf<String?>(null) }
 

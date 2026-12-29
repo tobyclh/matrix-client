@@ -13,18 +13,45 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import org.kodein.emoji.Emoji
-import org.kodein.emoji.list
+import org.kodein.emoji.smileys_emotion.allSmileysEmotion
+import org.kodein.emoji.people_body.allPeopleBody
+import org.kodein.emoji.animals_nature.allAnimalsNature
+import org.kodein.emoji.food_drink.allFoodDrink
+import org.kodein.emoji.travel_places.allTravelPlaces
+import org.kodein.emoji.activities.allActivities
+import org.kodein.emoji.objects.allObjects
+import org.kodein.emoji.symbols.allSymbols
+import org.kodein.emoji.flags.allFlags
 import org.matrix.rustcomponents.sdk.RecentEmoji
 
-private val emojiCatalog by lazy {
-    Emoji.list().map { emoji ->
-        val (value, description) = emoji.details
-        ComposerEmojiSuggestion(value, emoji.details.reactionAliases(), description)
+private val unicodeSections by lazy {
+    listOf(
+        "Smileys" to Emoji.allSmileysEmotion(),
+        "People" to Emoji.allPeopleBody(),
+        "Nature" to Emoji.allAnimalsNature(),
+        "Food" to Emoji.allFoodDrink(),
+        "Travel" to Emoji.allTravelPlaces(),
+        "Activities" to Emoji.allActivities(),
+        "Objects" to Emoji.allObjects(),
+        "Symbols" to Emoji.allSymbols(),
+        "Flags" to Emoji.allFlags(),
+    ).map { (name, emojis) ->
+        name to emojis.map { emoji ->
+            val (value, description) = emoji.details
+            ComposerEmojiSuggestion(value, emoji.details.reactionAliases(), description)
+        }
     }
 }
 
+private val emojiCatalog by lazy { unicodeSections.flatMap { it.second } }
+
+internal fun emojiSections(packs: List<ImagePackWithSource>): List<EmojiSection> {
+    val custom = packs.packEmojis().groupBy { it.source?.info?.displayName ?: "Custom" }
+    return custom.map { EmojiSection(it.key, it.value) } + unicodeSections.map { EmojiSection(it.first, it.second) }
+}
+
 internal val suggestedEmojis = listOf(
-    "\uD83D\uDC4D", "\uD83D\uDC4E", "❤️", "👏", "😂", "🐢"
+    "\uD83D\uDC4D", "\uD83D\uDC4E", "❤️", "👏", "😂", "🎉"
 )
 
 internal fun String.reactionEmojiForShortcode(): String? = when (trim().removeSurrounding(":")) {
@@ -200,7 +227,7 @@ fun DraftValue.getCurrentCompletionEntity(): CompletionEntity? {
     return CompletionEntity(startIndex, cursor, completionText)
 }
 
-private fun recentEmojiSuggestion(value: String): ComposerEmojiSuggestion? {
+internal fun recentEmojiSuggestion(value: String): ComposerEmojiSuggestion? {
     val details = value.findSingleEmoji()?.details
     if (details == null && (value.isBlank() || !value.containsOnlyEmojis())) return null
 

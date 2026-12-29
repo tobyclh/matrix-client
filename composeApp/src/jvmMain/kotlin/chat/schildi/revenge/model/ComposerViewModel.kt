@@ -19,8 +19,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 sealed interface ComposerSuggestion {
     val value: String
@@ -73,21 +73,21 @@ data class ComposerEmojiSuggestion(
 }
 
 data class ComposerCustomEmoteSuggestion(
-    val source: ImagePackImageSource,
+    val source: ImagePackImageSource?,
     val shortcode: String,
     val image: ImagePackImageWithRawInfo,
 ) : ComposerSuggestion {
     override val shouldAppendSpace = false
     override val hint = listOfNotNull(
         image.body,
-        source.info?.displayName,
+        source?.info?.displayName,
     ).takeIf { it.isNotEmpty() }?.joinToString(separator = " | ")?.toStringHolder()
     override val value = ":$shortcode:"
     override val previewImage = InlineImageInfo(
         image.url,
         isEmote = true,
-        width = image.info?.jsonObject?.get("w")?.jsonPrimitive?.intOrNull,
-        height = image.info?.jsonObject?.get("h")?.jsonPrimitive?.intOrNull,
+        width = ((image.info as? JsonObject)?.get("w") as? JsonPrimitive)?.intOrNull,
+        height = ((image.info as? JsonObject)?.get("h") as? JsonPrimitive)?.intOrNull,
         title = shortcode,
         alt = image.body,
     )
@@ -96,15 +96,16 @@ data class ComposerCustomEmoteSuggestion(
             start = start,
             end = end,
             image = previewImage,
-            pack = ImagePackSource(
+            pack = source?.let { ImagePackSource(
                 roomId = source.packSource.roomId.value,
                 stateKey = source.packSource.stateKey,
                 usage = source.info?.usage,
-            ),
+            ) },
             packInfo = image.info?.let { Json.encodeToString(it) },
         )
     }
-    override val renderKey = "emote/${source.packSource.roomId}/${source.packSource.stateKey}/$shortcode"
+    override val renderKey = if (source == null) "reaction/${image.url}" else
+        "emote/${source.packSource.roomId}/${source.packSource.stateKey}/$shortcode"
 }
 
 data class ComposerSuggestionsState(
@@ -137,5 +138,9 @@ interface ComposerViewModel {
     fun pasteAttachment(context: ActionContext, read: () -> ClipboardAttachment?): ActionResult
     fun clearAttachment(): ActionResult
     fun clearComposer(clearHistory: Boolean = false): ActionResult
+    val imagePacks: StateFlow<List<chat.schildi.matrixsdk.ImagePackWithSource>?>
+    val quickReactionEmojis: StateFlow<List<ComposerSuggestion>>
+    fun timelineEmoji(): List<ComposerCustomEmoteSuggestion>
+    fun pickEmoji(suggestion: ComposerSuggestion, context: ActionContext)
     fun onConfirmSuggestion(suggestion: ComposerSuggestion): Boolean
 }

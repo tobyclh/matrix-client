@@ -109,14 +109,18 @@ import chat.schildi.revenge.model.reactionEmojiForShortcode
 import chat.schildi.revenge.model.sendsNewTimelineMessage
 import chat.schildi.revenge.model.shouldApplyMediaPolicy
 import chat.schildi.revenge.model.shouldSendTypingIndicator
-import chat.schildi.revenge.model.suggestedEmojis
+import chat.schildi.revenge.model.quickReactions
+import chat.schildi.revenge.model.RecentReaction
+import chat.schildi.revenge.model.bridgeEmoji
+import chat.schildi.revenge.model.packEmojis
+import chat.schildi.revenge.model.isCustomReaction
+import chat.schildi.revenge.model.CompletionEntity
 import chat.schildi.revenge.model.toFormattedDraft
 import chat.schildi.revenge.model.toSdkImageInfo
 import chat.schildi.revenge.notification.platformAutoDismissNotification
 import chat.schildi.revenge.notification.platformDismissNotification
 import chat.schildi.revenge.plaintext.EventTextFormat
 import chat.schildi.revenge.plaintext.limit
-import chat.schildi.revenge.preferences.QUICK_REACTION_COUNT
 import chat.schildi.revenge.preferences.RevengePrefs
 import chat.schildi.revenge.toDestination
 import chat.schildi.revenge.toPrettyJson
@@ -1071,7 +1075,7 @@ class ConversationViewModel(
     }.stateIn(viewModelScope, SharingStarted.Lazily, persistentHashMapOf())
 
     private val imagePackProvider = ImagePackProvider(sessionId, roomId, viewModelScope)
-    val imagePacks = imagePackProvider.imagePacks.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    override val imagePacks = imagePackProvider.imagePacks.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     override val userIdInRoomSuggestions: Flow<List<UserIdSuggestion>> = roomMembers.map {
         it.map {
@@ -1193,10 +1197,22 @@ class ConversationViewModel(
             .orEmpty()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val quickReactionEmojis = combine(RevengePrefs.recentReactionEmojis(sessionId.value), recentEmojis) { reactions, usage ->
-        val usedEmojis = usage.map { it.emoji }.filter { it.findSingleEmoji() != null }
-        (reactions + usedEmojis + suggestedEmojis).distinct().take(QUICK_REACTION_COUNT)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, suggestedEmojis.take(QUICK_REACTION_COUNT))
+    val reactionTarget = MutableStateFlow<EventOrTransactionId?>(null)
+
+    private val reactionScope = imagePackProvider.reactionScope
+        .stateIn(viewModelScope, SharingStarted.Eagerly, roomId.value)
+
+    // Snapshot when the picker opens. No timeline scans during chat opening or scrolling.
+    override fun timelineEmoji() = activeTimelineState.value?.items.orEmpty().asReversed().asSequence()
+        .take(100).filterIsInstance<MatrixTimelineItem.Event>().flatMap { it.event.reactions }
+        .filter { it.key.isCustomReaction() }.distinctBy { it.key }.take(100)
+        .map { bridgeEmoji(it.key, it.shortcode) }.toList()
+
+    override val quickReactionEmojis = combine(
+        RevengePrefs.recentReactionEmojis(sessionId.value), recentEmojis, imagePacks, reactionScope,
+    ) { reactions, usage, packs, scope ->
+        quickReactions(reactions, usage.map { it.emoji }, packs.orEmpty(), scope)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     private val composerSuggestionsProvider = ComposerSuggestionsProvider(
         queryFlow = composerState,
@@ -1779,11 +1795,23 @@ class ConversationViewModel(
         } is ActionResult.Success
     }
 
-    override fun onConfirmSuggestion(suggestion: ComposerSuggestion): Boolean {
+    override fun onConfirmSuggestion(suggestion: ComposerSuggestion) = insertSuggestion(suggestion, false)
+
+    override fun pickEmoji(suggestion: ComposerSuggestion, context: ActionContext) {
+        val draft = composerState.value as? DraftValue ?: return
+        if (draft.type != DraftType.TEXT || draft.attachment != null) return
+        if (insertSuggestion(suggestion, true) && draft.textContent.text.isEmpty() && draft.editEventId == null) {
+            sendMessage(context)
+        }
+    }
+
+    private fun insertSuggestion(suggestion: ComposerSuggestion, atCursor: Boolean): Boolean {
         draftKey ?: return false
         if (DraftRepo.isSendInProgress(draftKey)) return false
         val draft = composerState.value as? DraftValue ?: return false
-        val completionEntity = draft.getCurrentCompletionEntity() ?: run {
+        val completionEntity = if (atCursor) {
+            CompletionEntity(draft.textSelection.min, draft.textSelection.max, "")
+        } else draft.getCurrentCompletionEntity() ?: run {
             log.e { "Cannot confirm autosuggestion, mismatch with current composer state" }
             return false
         }
@@ -2930,20 +2958,8 @@ class ConversationViewModel(
                     } ?: ActionResult.Inapplicable
 
                     Action.Event.ComposeReaction -> eventId?.let {
-                        val inReplyTo = InReplyTo.Ready(
-                            eventId = eventId,
-                            content = event.content,
-                            senderId = event.sender,
-                            senderProfile = event.senderProfile,
-                        )
-                        updateDraftAndFocus {
-                            it.copy(
-                                inReplyTo = inReplyTo,
-                                type = DraftType.REACTION,
-                                attachment = null,
-                                editEventId = null,
-                            )
-                        }
+                        reactionTarget.value = EventOrTransactionId.Event(it)
+                        ActionResult.Success()
                     } ?: ActionResult.Inapplicable
 
                     Action.Event.ForwardMessage -> {
@@ -3462,9 +3478,15 @@ class ConversationViewModel(
         emoji: String,
     ): Result<Boolean> {
         return timeline.toggleReaction(emoji, eventOrTransactionId).onSuccess { added ->
-            if (added && emoji.findSingleEmoji() != null) {
+            if (added && (emoji.isCustomReaction() || emoji.findSingleEmoji() != null)) {
                 try {
-                    RevengePrefs.recordReactionEmoji(sessionId.value, emoji)
+                    val recent = if (emoji.isCustomReaction() &&
+                        imagePacks.value.orEmpty().packEmojis(setOf(emoji)).none()
+                    ) {
+                        val code = timelineEmoji().firstOrNull { it.image.url == emoji }?.shortcode
+                        RecentReaction(emoji, reactionScope.value, code)
+                    } else RecentReaction(emoji)
+                    RevengePrefs.recordReactionEmoji(sessionId.value, recent)
                 } catch (e: IOException) {
                     log.w("Failed to save recent reaction", e)
                 }

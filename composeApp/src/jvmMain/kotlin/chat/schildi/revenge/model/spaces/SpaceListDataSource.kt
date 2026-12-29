@@ -149,6 +149,18 @@ class SpaceListDataSource(
         onEmpty = { emptyList() },
     ).flowOn(Dispatchers.Default)
 
+    // Share one reverse index across open conversations. Avoid walking every space on each menu open.
+    internal val parentsByChild = allSpacesFlat.map { spaces ->
+        val parents = mutableMapOf<ScopedRoomKey, MutableSet<RoomId>>()
+        for (space in spaces) {
+            for (child in space.summary.info.spaceChildren) {
+                val key = ScopedRoomKey(space.client.sessionId, RoomId(child.roomId))
+                parents.getOrPut(key) { linkedSetOf() }.add(space.summary.roomId)
+            }
+        }
+        parents
+    }.shareIn(scope, SharingStarted.WhileSubscribed(5_000, 0), replay = 1)
+
     val spaceSummariesByKey = allSpacesFlat.map {
         it.associate { it.id to it.summary }.toPersistentHashMap()
     }

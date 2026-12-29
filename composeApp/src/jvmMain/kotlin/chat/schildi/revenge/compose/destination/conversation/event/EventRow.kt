@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import chat.schildi.revenge.compose.composer.EmojiGlyph
+import chat.schildi.revenge.model.reactionKey
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
@@ -19,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import chat.schildi.revenge.Dimens
 import chat.schildi.revenge.actions.ActionContext
@@ -184,9 +184,10 @@ private fun QuickReactionRow(viewModel: ConversationViewModel, event: EventTimel
     val emojis = viewModel.quickReactionEmojis.collectAsState().value
     val keyHandler = LocalKeyboardActionHandler.current
     Row(Modifier.padding(horizontal = 8.dp)) {
-        for (emoji in emojis) {
+        for (suggestion in emojis) {
+            val emoji = suggestion.reactionKey
             val reacted = event.reactions.any { it.key == emoji && it.senders.any { sender -> sender.senderId == viewModel.sessionId } }
-            val label = stringResource(Res.string.action_react_with_emoji, emoji)
+            val label = stringResource(Res.string.action_react_with_emoji, suggestion.value)
             IconToggleButton(
                 checked = reacted,
                 onCheckedChange = {
@@ -195,7 +196,7 @@ private fun QuickReactionRow(viewModel: ConversationViewModel, event: EventTimel
                 },
                 modifier = Modifier.semantics { contentDescription = label },
             ) {
-                Text(emoji, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Default)
+                EmojiGlyph(suggestion)
             }
         }
     }

@@ -1,7 +1,8 @@
 package chat.schildi.theme
 
-import android.os.Build
-import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontFamily
 
-@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
-actual fun platformSupportsColorVectorFonts(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+// Let Android resolve emoji without loading a second color font on first reaction layout.
+@Composable
+actual fun rememberEmojiFontFamily(): FontFamily = FontFamily.Default

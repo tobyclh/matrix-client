@@ -16,6 +16,9 @@ import chat.schildi.lib.preferences.ScPrefs
 import chat.schildi.lib.preferences.findPreference
 import chat.schildi.lib.preferences.forEachPreference
 import chat.schildi.revenge.ScCoroutines
+import chat.schildi.revenge.model.RecentReaction
+import chat.schildi.revenge.model.decodeReactions
+import chat.schildi.revenge.model.encodeReactions
 import chat.schildi.revenge.UiState
 import chat.schildi.revenge.actions.ActionContext
 import chat.schildi.revenge.actions.ActionResult
@@ -66,16 +69,17 @@ class DefaultScPreferencesStore() : ScRevengePreferencesStore {
     // When listening to the settings flow, we want an appropriate initial value
     private val settingsCache = mutableMapOf<String, Any>()
 
-    internal fun recentReactionEmojis(sessionId: String): Flow<List<String>> {
+    internal fun recentReactionEmojis(sessionId: String): Flow<List<RecentReaction>> {
         val key = recentReactionKey(sessionId)
-        return store.data.map { prefs -> prefs[key]?.split(' ').orEmpty() }.distinctUntilChanged()
+        return store.data.map { it[key] }.distinctUntilChanged().map(::decodeReactions)
     }
 
-    internal suspend fun recordReactionEmoji(sessionId: String, emoji: String) {
+    internal suspend fun recordReactionEmoji(sessionId: String, emoji: RecentReaction) {
         val key = recentReactionKey(sessionId)
         store.edit { prefs ->
-            val previous = prefs[key]?.split(' ').orEmpty()
-            prefs[key] = (listOf(emoji) + previous).distinct().take(QUICK_REACTION_COUNT).joinToString(" ")
+            val previous = decodeReactions(prefs[key])
+            val next = (listOf(emoji) + previous).distinctBy { it.key to it.scope }.take(QUICK_REACTION_COUNT * 4)
+            prefs[key] = encodeReactions(next)
         }
     }
 
