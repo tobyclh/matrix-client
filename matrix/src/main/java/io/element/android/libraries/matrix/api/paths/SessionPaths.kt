@@ -13,7 +13,24 @@ data class SessionPaths(
     val fileDirectory: File,
     val cacheDirectory: File,
 ) {
+    val snapshotDirectory get() = File(cacheDirectory, "conversation-snapshots-v1")
+
+    fun clearSnapshots() = synchronized(snapshotLock) {
+        snapshotDirectory.deleteRecursively()
+        File(fileDirectory, "snapshot.key").delete()
+        runCatching {
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                .deleteEntry("matrix.snapshot." + fileDirectory.name)
+        }
+        Unit
+    }
+
+    companion object {
+        val snapshotLock = Any()
+    }
+
     fun deleteRecursively() {
+        clearSnapshots()
         fileDirectory.deleteRecursively()
         cacheDirectory.deleteRecursively()
     }

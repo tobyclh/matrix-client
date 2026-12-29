@@ -865,6 +865,7 @@ class RustMatrixClient(
         withContext(sessionDispatcher) {
             _isShuttingDown.set(true)
             innerClient.clearCaches(innerSyncService)
+            sessionPaths.clearSnapshots()
             destroy()
         }
     }

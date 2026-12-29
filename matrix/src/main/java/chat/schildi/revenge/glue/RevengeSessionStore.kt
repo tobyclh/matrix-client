@@ -6,6 +6,7 @@ import co.touchlab.kermit.Logger
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
+import io.element.android.libraries.matrix.impl.paths.getSessionPaths
 import io.element.android.libraries.sessionstorage.api.LoggedInState
 import io.element.android.libraries.sessionstorage.api.SessionData
 import io.element.android.libraries.sessionstorage.api.SessionStore
@@ -187,16 +188,18 @@ object RevengeSessionStore : SessionStore {
     override suspend fun removeSession(sessionId: String) {
         sessionDataMutex.withLock {
             var new: List<SessionData>? = null
+            val previous = sessions.value ?: loadFromFile().sessions
+            val removed = previous.firstOrNull { it.userId == sessionId }
             sessions.update {
-                val oldSessions = it ?: loadFromFile().sessions
-                oldSessions.filter { it.userId != sessionId }.also {
-                    new = it.takeIf { it.size < oldSessions.size }
+                previous.filter { it.userId != sessionId }.also {
+                    new = it.takeIf { it.size < previous.size }
                 }
             }
             if (new == null) {
                 log.e("Did not find $sessionId persisted, cannot delete session")
             } else {
                 persistSessions(new)
+                withContext(Dispatchers.IO) { removed?.getSessionPaths()?.clearSnapshots() }
             }
         }
         _sessionUpdatesFlow.emit(
