@@ -60,4 +60,4 @@ internal class IdleRooms<K, V : AutoCloseable>(private val capacity: Int = 2, pr
     }
 }
 
-internal val idleRooms = IdleRooms<ConversationKey, JoinedRoom>()
+internal val idleRooms = IdleRooms<ConversationKey, JoinedRoom>(capacity = 8, ttlMs = 60_000)
