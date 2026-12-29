@@ -296,6 +296,7 @@ private fun AboutHeader(modifier: Modifier = Modifier) {
             stringResource(Res.string.hint_app_icon)
         )
 
+        Text("Independent client. The Matrix logo belongs to The Matrix.org Foundation.", style = MaterialTheme.typography.bodySmall)
         Row(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Dimens.horizontalArrangement,

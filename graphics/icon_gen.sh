@@ -1,47 +1,34 @@
 #!/bin/bash
-
-# Dependencies:
-# inkscape for svg -> png conversions
-# imagemagick for additional png operations
-
-mydir="$(dirname "$(realpath "$0")")"
-
-extension=".png"
-
-export_files() {
-    newfile="$(basename "$file" .svg)$extension"
-    export_files_custom "$newfile" -C "$@"
+# Package the official Matrix glyph from https://matrix.org/branding/icons/matrix-icon.svg
+set -eu
+cd "$(dirname "$0")"
+desktop=../res/src/commonMain/composeResources
+android=../androidApp/src/main/res
+glyph() {
+    sed -n '/<path/,/<\/svg>/p' matrix-icon.svg | sed '/<\/svg>/d'
 }
-export_files_custom() {
-    newfile="$1"
-    shift
-    mkdir -p $base_folder-mdpi
-    mkdir -p $base_folder-hdpi
-    mkdir -p $base_folder-xhdpi
-    mkdir -p $base_folder-xxhdpi
-    mkdir -p $base_folder-xxxhdpi
-    inkscape "$file" --export-filename="$base_folder-mdpi/$newfile" --export-dpi=$dpi "$@"
-    inkscape "$file" --export-filename="$base_folder-hdpi/$newfile" --export-dpi=$(($dpi*3/2)) "$@"
-    inkscape "$file" --export-filename="$base_folder-xhdpi/$newfile" --export-dpi=$(($dpi*2)) "$@"
-    inkscape "$file" --export-filename="$base_folder-xxhdpi/$newfile" --export-dpi=$(($dpi*3)) "$@"
-    inkscape "$file" --export-filename="$base_folder-xxxhdpi/$newfile" --export-dpi=$(($dpi*4)) "$@"
-}
-
-
-# Launcher icon - Desktop
-
-dpi=192
-
-base_folder="$mydir/../res/src/commonMain/composeResources/drawable"
-file="$mydir/ic_launcher.svg"
-export_files_custom "ic_launcher.png"
-
-# Windows .ico
-magick "$base_folder-hdpi/ic_launcher.png" "$mydir/ic_launcher.ico"
-
-
-# Launcher icon - Android
-
-base_folder="$mydir/../androidApp/src/main/res/mipmap"
-file="$mydir/ic_launcher_foreground.svg"
-export_files_custom "ic_launcher_foreground.png"
+{
+    echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="48" height="48">'
+    echo '<rect width="800" height="800" rx="170" fill="#171717"/>'
+    echo '<g transform="translate(140 140)" fill="white">'
+    glyph
+    echo '</g></svg>'
+} > ic_launcher.svg
+{
+    echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-364 -364 1248 1248" width="108" height="108" fill="white">'
+    glyph
+    echo '</svg>'
+} > ic_launcher_foreground.svg
+{
+    echo '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="520" android:viewportHeight="520">'
+    glyph | sed 's/<path d=/<path android:fillColor="#ffffff" android:pathData=/'
+    echo '</vector>'
+} > ../composeApp/src/androidMain/res/drawable/ic_notification.xml
+for spec in mdpi:2 hdpi:3 xhdpi:4 xxhdpi:6 xxxhdpi:8; do
+    density=${spec%:*}
+    scale=${spec#*:}
+    inkscape "$PWD/ic_launcher.svg" -w $((24*scale)) -o "$PWD/$desktop/drawable-$density/ic_launcher.png"
+    inkscape "$PWD/ic_launcher_foreground.svg" -w $((54*scale)) -o "$PWD/$android/mipmap-$density/ic_launcher_foreground.png"
+done
+inkscape "$PWD/ic_launcher.svg" -w 512 -o "$PWD/../metadata/en-US/images/icon.png"
+convert ../metadata/en-US/images/icon.png -resize 256x256 ic_launcher.ico

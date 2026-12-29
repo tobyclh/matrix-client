@@ -70,7 +70,7 @@ internal actual fun platformPersistDownload(
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
         mimeType?.takeIf { it.isNotBlank() }?.let { put(MediaStore.MediaColumns.MIME_TYPE, it) }
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/SchildiChat")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Matrix")
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val resolver = context.contentResolver

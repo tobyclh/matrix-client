@@ -318,7 +318,7 @@ object AndroidPushRegistrationHandler {
                 pushKey = registration.endpoint,
                 appId = pushAppId,
                 url = gateway,
-                appDisplayName = "SchildiChat Revenge",
+                appDisplayName = "Matrix",
                 deviceDisplayName = deviceName,
                 profileTag = "mobile_",
                 lang = "en",

@@ -10,27 +10,27 @@
 
 ## Build
 
-Use the release variant for local installs. This repository defaults to
-`chat.schildi.revenge.debug` and signs with the local debug keystore. The APK
-uses release optimizations and has debugging disabled.
+The release variant uses `chat.schildi.revenge` and produces an unsigned APK.
+For a local arm64 build, run
 
 ```shell
 ./gradlew :androidApp:assembleRelease -PandroidAbi=arm64-v8a
 ```
 
-For in-place updates, use the same keystore as the installed app. The default
-version code is `yyMMdd00` in UTC. If the installed code is higher, pass a higher
-value with `-PandroidVersionCode=...`.
+Sign `androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk`
+with Android SDK Build Tools `apksigner` and verify it with
+`apksigner verify --print-certs` before installation. In-place upgrades need
+the installed release certificate and a compatible version code. Override
+the UTC default `yyMMdd00` with `-PandroidVersionCode=...` when needed.
 
-For the standard unsigned `chat.schildi.revenge` release, run
+The fork stores its base64 PKCS#12 keystore and password separately as
+`ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` in the protected
+GitHub Actions environment `android-release`. Keep signing material out of
+the source tree and build logs.
 
-```shell
-./gradlew :androidApp:assembleRelease -PandroidUseDebugIdentity=false
-```
-
-Release builds default to all four supported ABIs. For a debuggable build,
-use `:androidApp:assembleDebug`, which defaults to `arm64-v8a`. Both variants
-accept `-PandroidAbi` to select a specific ABI.
+Release builds default to all four ABIs. A previous installation with the
+`.debug` suffix has separate app storage. Installing a release leaves that
+installation and its data in place.
 
 ## Measuring room opens
 

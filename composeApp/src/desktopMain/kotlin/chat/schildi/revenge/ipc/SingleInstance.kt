@@ -198,7 +198,7 @@ object SingleInstance {
         return renderTemplate(
             template,
             mapOf(
-                "iconSrc" to getOAuthIconData(success),
+                "iconSrc" to getOAuthIconData(),
                 "title" to getString(if (success) Res.string.oauth_login_success_title else Res.string.oauth_login_failure_title),
                 "message" to getString(if (success) Res.string.oauth_login_success_message else Res.string.oauth_login_failure_message),
                 "details_header" to getString(Res.string.oauth_login_failure_details_title),
@@ -207,9 +207,9 @@ object SingleInstance {
         )
     }
 
-    private suspend fun getOAuthIconData(success: Boolean): String {
+    private suspend fun getOAuthIconData(): String {
         val iconBytes = Res.readBytes(
-            if (success) "drawable-xxxhdpi/ic_launcher.png" else "files/turtle_error.png"
+            "drawable-xxxhdpi/ic_launcher.png"
         )
         return "data:image/png;base64,${Base64.getEncoder().encodeToString(iconBytes)}"
     }

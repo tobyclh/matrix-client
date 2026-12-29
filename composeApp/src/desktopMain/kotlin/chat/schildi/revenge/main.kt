@@ -36,7 +36,7 @@ fun main(args: Array<String>) {
     MainCommand().main(args)
 }
 
-class MainCommand : CliktCommand("schildi-revenge") {
+class MainCommand : CliktCommand("Matrix") {
     val startInTray by option(help = "Start the application minimized").flag()
     val command by argument("exec", help = "Send command to already running instance").multiple()
     init {

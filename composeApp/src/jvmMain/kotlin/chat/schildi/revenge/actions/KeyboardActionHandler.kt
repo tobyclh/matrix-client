@@ -3745,12 +3745,12 @@ fun checkArgument(
             try {
                 val link = MatrixLinkPatterns.parseSchildiChatLegacyLink(argVal)
                 if (link == null) {
-                    ActionResult.Malformed("Invalid schildichat URI")
+                    ActionResult.Malformed("Invalid legacy chat URI")
                 } else {
                     null
                 }
             } catch (e: Exception) {
-                ActionResult.Malformed("Invalid schildichat URI: $e")
+                ActionResult.Malformed("Invalid legacy chat URI: $e")
             }
         }
         ActionArgumentPrimitive.FileUri -> {

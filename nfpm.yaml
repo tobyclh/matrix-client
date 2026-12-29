@@ -5,10 +5,10 @@ version: ${VERSION}
 version_schema: none
 section: net
 priority: optional
-maintainer: SpiritCroc <shire@spiritcroc.de>
+maintainer: tobyclh
 description: Matrix chat client
-vendor: SchildiChat
-homepage: https://github.com/SchildiChat/schildichat-revenge
+vendor: tobyclh
+homepage: https://github.com/tobyclh/schildi-revenge
 license: AGPL-3.0-only
 
 overrides:

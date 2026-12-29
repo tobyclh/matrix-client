@@ -35,7 +35,7 @@ val RevengeOkHttpClient = OkHttpClient.Builder().apply {
             chain.proceed(
                 chain.request()
                     .newBuilder()
-                    .header("User-Agent", "SchildiChat Revenge $platformVersionName")
+                    .header("User-Agent", "Matrix $platformVersionName")
                     .build()
             )
         }
@@ -73,8 +73,8 @@ object AppModule {
         return BuildMeta(
             buildType = if (BuildInfo.DEBUG) BuildType.DEBUG_SC else BuildType.RELEASE_SC,
             isDebuggable = true,
-            applicationName = "SchildiChat Revenge",
-            productionApplicationName = "SchildiRevenge",
+            applicationName = "Matrix",
+            productionApplicationName = "Matrix",
             applicationId = platformApplicationId,
             lowPrivacyLoggingEnabled = false,
             versionName = platformVersionName,

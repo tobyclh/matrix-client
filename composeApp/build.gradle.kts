@@ -438,7 +438,7 @@ tasks.matching {
 
 val calVer: String = ZonedDateTime.now(ZoneOffset.UTC)
     .format(DateTimeFormatter.ofPattern("yy.MM.dd"))
-val composePackageName = "SchildiChatRevenge"
+val composePackageName = "Matrix"
 val linuxPackageName = "schildichat-revenge"
 val linuxXWaylandDesktopId = "chat-schildi-revenge-MainKt"
 val nativePackageName = if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
@@ -471,8 +471,8 @@ compose.desktop {
             )
             packageName = nativePackageName
             packageVersion = calVer
-            vendor = "SchildiChat"
-            description = "SchildiChat Revenge"
+            vendor = "tobyclh"
+            description = "Matrix"
 
             fileAssociation(
                 mimeType = "x-scheme-handler/matrix",
@@ -483,7 +483,7 @@ compose.desktop {
             fileAssociation(
                 mimeType = "x-scheme-handler/schildichat",
                 extension = "schildichat",
-                description = "SchildiChat Legacy URI",
+                description = "Legacy chat URI",
             )
 
             appResourcesRootDir.set(distributionResourcesDir)
@@ -531,7 +531,7 @@ compose.desktop {
                                 <key>CFBundleTypeRole</key>
                                 <string>Viewer</string>
                                 <key>CFBundleURLName</key>
-                                <string>SchildiChat Legacy URI</string>
+                                <string>Legacy chat URI</string>
                                 <key>CFBundleURLSchemes</key>
                                 <array>
                                     <string>schildichat</string>
@@ -539,7 +539,7 @@ compose.desktop {
                             </dict>
                         </array>
                         <key>NSLocalNetworkUsageDescription</key>
-                        <string>SchildiChat Revenge can connect to Matrix homeservers on your local network.</string>
+                        <string>Matrix can connect to Matrix homeservers on your local network.</string>
                     """.trimIndent()
                 }
             }

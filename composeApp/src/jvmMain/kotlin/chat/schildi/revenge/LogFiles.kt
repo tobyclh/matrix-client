@@ -65,7 +65,7 @@ internal fun logProcessStarted() {
 }
 
 internal fun logUncaughtException(thread: Thread, error: Throwable) {
-    val message = "Schildi encountered a fatal error in ${thread.name}"
+    val message = "Matrix encountered a fatal error in ${thread.name}"
     runCatching { Logger.e(message, error) }
 
     try {

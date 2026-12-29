@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=SchildiChat Revenge
+Name=Matrix
 Comment=Matrix chat client
 Exec=schildichat-revenge %u
 Icon=schildichat-revenge
