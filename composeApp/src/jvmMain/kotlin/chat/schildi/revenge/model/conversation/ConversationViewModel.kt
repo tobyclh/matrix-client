@@ -509,6 +509,13 @@ class ConversationViewModel(
 
     private val roomInvalidationFlow = MutableStateFlow(0)
 
+    private val _cachedFullyRead = MutableStateFlow<FullyReadEventState?>(null)
+    val cachedFullyRead = _cachedFullyRead.asStateFlow()
+
+    // Keep SDK delivery moving while Compose measures the first cached frame.
+    // The job is still owned by the destination and is cancelled on Back.
+    private val timelineScope = kotlinx.coroutines.CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default)
+
     private val baseRoom: StateFlow<BaseRoom?> = combine(
         clientFlow,
         timelineFilterSettings,
@@ -553,11 +560,11 @@ class ConversationViewModel(
     }
         .flowClosable()
         .map { it?.room }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(timelineScope, SharingStarted.Eagerly, null)
 
     private val joinedRoom = baseRoom
         .map { it as? JoinedRoom }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(timelineScope, SharingStarted.Eagerly, null)
 
     fun threadUnreadCount(threadId: ThreadId): Flow<Long> =
         joinedRoom.flatMapLatest { it?.threadUnreadCount(threadId) ?: flowOf(0L) }
@@ -814,7 +821,7 @@ class ConversationViewModel(
         }
     }
         .flowClosable()
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+        .stateIn(timelineScope, SharingStarted.Lazily, null)
 
     override fun onCleared() {
         if (shouldSendTypingIndicators.value) {
@@ -838,7 +845,7 @@ class ConversationViewModel(
                 refetchFullyRead(state)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }.stateIn(timelineScope, SharingStarted.Eagerly, null)
 
     // Thread ID is either decided on room open, or on focused event's thread if not shown in main timeline
     val threadId = activeTimelineState.map {
@@ -864,7 +871,7 @@ class ConversationViewModel(
                 refetchFullyRead(state)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    }.stateIn(timelineScope, SharingStarted.Lazily, null)
 
     val activeTimeline = activeTimelineState.map { it?.preferredTimeline }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -896,9 +903,6 @@ class ConversationViewModel(
         }
         return true
     }
-
-    private val _cachedFullyRead = MutableStateFlow<FullyReadEventState?>(null)
-    val cachedFullyRead = _cachedFullyRead.asStateFlow()
 
     private suspend fun refetchFullyRead(
         timelineState: TimelineItemsState? = activeTimelineState.value,
@@ -1022,10 +1026,16 @@ class ConversationViewModel(
                     if (state == null || !state.isLive || state.mergeOffset >= 0) return@collectLatest
                     kotlinx.coroutines.delay(250)
                     if (snapshots.client !== UiState.currentClientFor(sessionId)) return@collectLatest
-                    val version = snapshotVersion(previewKey, timelineFilterSettings.value)
-                    val rows = if (version == null) emptyList() else snapshotRows(state.items, sessionId)
-                    snapshots.save(roomId, version, rows)
-                    opening?.mark("snapshotPrepared", rows.size)
+                    try {
+                        val rows = snapshotRows(state.items, sessionId)
+                        val version = rows.firstOrNull()?.let { snapshotVersion(previewKey, timelineFilterSettings.value, it) }
+                        snapshots.save(roomId, version, rows)
+                        opening?.mark("snapshotPrepared", if (version == null) 0 else rows.size)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        opening?.mark("snapshotSkipped")
+                    }
                 }
             }
         }
@@ -1082,7 +1092,7 @@ class ConversationViewModel(
             it.toScTimelineItem(MessageFormatDefaults.parser, MessageFormatDefaults.parseStyle, parsedBodies)
         }?.toPersistentList()?.also { if (it.isNotEmpty()) opening?.mark("formatted", it.size) }?.let(::TimelinePresentation)
     }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+        .stateIn(timelineScope, SharingStarted.Lazily, null)
 
     val forwardPaginationStatus = activeTimelineState
         .map { Pair(it?.preferredTimeline, it?.isLive) }

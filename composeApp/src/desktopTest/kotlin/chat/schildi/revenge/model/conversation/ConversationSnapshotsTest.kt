@@ -52,6 +52,8 @@ class ConversationSnapshotsTest {
         assertFalse(snapshot.valid("version", 99))
         assertFalse(snapshot.valid("version", 100L + 86_400_000L))
         val prepared = snapshot.prepare()
+        val changed = snapshot.copy(rows = snapshot.rows.map { it.copy(reactions = emptyList()) })
+        assertSame(prepared.single().text, changed.prepare(prepared).single().text)
         val parser = ParsedBodies()
         parser.seed(prepared)
         parser.beginBatch()

@@ -34,8 +34,10 @@ internal data class Snapshot(
     val room: String, val version: String, val saved: Long, val rows: List<SnapshotRow>,
 ) {
     fun valid(expected: String, now: Long) = version == expected && now - saved in 0 until 24 * 60 * 60 * 1000L
-    fun prepare(): List<PreparedRow> {
+    fun prepare(previous: List<PreparedRow> = emptyList()): List<PreparedRow> {
         val cache = ParsedBodies()
+        cache.seed(previous)
+        cache.beginBatch()
         return rows.map { PreparedRow(it, cache.parse(it.body, it.html, it.mention)) }
     }
 }
@@ -43,13 +45,20 @@ internal data class Snapshot(
 internal data class PreparedRow(val row: SnapshotRow, val text: MatrixBodyParseResult)
 
 // Use stable fields across processes. SDK object hash codes may include enum identity.
-internal fun snapshotVersion(key: ConversationKey, settings: ScTimelineFilterSettings): String? {
+internal fun snapshotVersion(
+    key: ConversationKey,
+    settings: ScTimelineFilterSettings,
+    newest: SnapshotRow? = null,
+): String? {
     if (key.thread != null) return null
     val summary = RevengeRoomListDataSource.cachedRoom(key.session, key.room)?.summary ?: return null
     if (summary.info.currentUserMembership != CurrentUserMembership.JOINED) return null
     val latest = summary.latestEvent as? LatestEventValue.Remote ?: return null
     val message = latest.content as? MessageContent ?: return null
     val type = message.type as? TextLikeMessageType ?: return null
+    // The room list and timeline update independently. Never label old rows with a newer version.
+    if (newest != null && (newest.time != latest.timestamp || newest.sender != latest.senderId.value ||
+            newest.body != (type.formatted?.takeIf { it.format == MessageFormat.HTML }?.body ?: type.body))) return null
     val fingerprint = listOf(latest.timestamp, latest.senderId.value, type.body, type.formatted?.body,
         message.isEdited, settings.showHiddenEvents, settings.showRedactions, settings.preferHideThreadedEvents,
         settings.showMembershipEventsInPublicRooms).joinToString("") { "${it.toString().length}:$it" }
@@ -70,7 +79,7 @@ internal fun snapshotRows(items: List<MatrixTimelineItem>, session: SessionId): 
         if (body.isBlank() || body.length > 16 * 1024 || id.length > 255) continue
         remaining -= body.length
         if (remaining < 0) break
-        if (e.messageShieldProvider(false) != null) continue
+        if (!runCatching { e.messageShieldProvider(false) == null }.getOrDefault(false)) continue
         val profile = e.senderProfile as? ProfileDetails.Ready
         val override = message.perMessageProfile
         val reactions = e.reactions.take(12).filter { it.key.length <= 512 }.map {
@@ -129,7 +138,9 @@ internal object ConversationSnapshots {
         }
 
         private fun remember(snapshot: Snapshot) {
-            val prepared = snapshot.prepare()
+            val previous = synchronized(entries) { entries[snapshot.room] }
+            if (previous != null && previous.first.saved >= snapshot.saved) return
+            val prepared = snapshot.prepare(previous?.second.orEmpty())
             synchronized(entries) {
                 val old = entries[snapshot.room]?.first
                 if (old != null && old.saved >= snapshot.saved) return
@@ -145,7 +156,16 @@ internal object ConversationSnapshots {
 
         fun save(room: RoomId, version: String?, rows: List<SnapshotRow>) {
             val snapshot = if (version == null || rows.isEmpty()) null else Snapshot(room.value, version, System.currentTimeMillis(), rows)
-            if (snapshot == null) synchronized(entries) { entries.remove(room.value) } else remember(snapshot)
+            if (snapshot == null) {
+                synchronized(entries) { entries.remove(room.value) }
+                changes.update { it + 1 }
+            } else {
+                // Typing and receipt updates usually leave the cached rows unchanged.
+                val previous = synchronized(entries) { entries[room.value]?.first }
+                if (previous != null && previous.version == snapshot.version &&
+                    snapshot.saved - previous.saved in 0..300_000 && previous.rows == rows) return
+                remember(snapshot)
+            }
             scope.launch(Dispatchers.IO) {
                 runCatching {
                     val data = snapshot?.let { Json.encodeToString(it).toByteArray() }

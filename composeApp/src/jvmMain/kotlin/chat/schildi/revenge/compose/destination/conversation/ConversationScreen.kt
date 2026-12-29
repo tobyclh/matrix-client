@@ -591,7 +591,8 @@ fun ConversationScreen(
                         }
                     ) {
                         prepared?.let { rows ->
-                            items(rows.size, key = { EventId(rows[it].row.id) }, contentType = { "snapshot" }) { index ->
+                            // Never anchor the live list to a snapshot that omits media and virtual rows.
+                            items(rows.size, key = { "snapshot/$it" }, contentType = { "snapshot" }) { index ->
                                 SnapshotMessage(
                                     rows[index], rows.getOrNull(index + 1)?.row,
                                     Modifier.traceRoomDraw(openTrace, "snapshotDraw").traceRoomDraw(openTrace, "previewDraw"),
