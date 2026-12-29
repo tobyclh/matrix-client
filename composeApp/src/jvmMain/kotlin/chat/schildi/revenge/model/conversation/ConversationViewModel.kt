@@ -973,7 +973,7 @@ class ConversationViewModel(
 
     private val parsedBodies = ParsedBodies()
 
-    val timelineItems = combine(
+    internal val presentation = combine(
         rawTimelineItems,
         searchQuery
     ) { items, query ->
@@ -1015,7 +1015,7 @@ class ConversationViewModel(
             }
         }?.map {
             it.toScTimelineItem(MessageFormatDefaults.parser, MessageFormatDefaults.parseStyle, parsedBodies)
-        }?.toPersistentList()?.also { if (it.isNotEmpty()) opening?.mark("formatted", it.size) }
+        }?.toPersistentList()?.also { if (it.isNotEmpty()) opening?.mark("formatted", it.size) }?.let(::TimelinePresentation)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
@@ -1050,7 +1050,7 @@ class ConversationViewModel(
 
     fun prefetchUrlPreviews(visibleLo: Int, visibleHi: Int) {
         val provider = urlPreviewStateProvider.value ?: return
-        val items = timelineItems.value ?: return
+        val items = presentation.value?.chronological ?: return
         val n = items.size
         if (n == 0) return
         val requireExplicitHttps = scPreferencesStore.getCachedOrDefaultValue(ScPrefs.URL_PREVIEWS_REQUIRE_EXPLICIT_LINKS)
@@ -2693,8 +2693,8 @@ class ConversationViewModel(
                 } else {
                     if (focusOnEvent(eventId, controller, fromPin = true).isFailure) return@withLock false
                     withTimeoutOrNull(15_000) {
-                        timelineItems.first { items ->
-                            items?.any { (it.item as? MatrixTimelineItem.Event)?.eventId == eventId } == true
+                        presentation.first { items ->
+                            items?.chronological?.any { (it.item as? MatrixTimelineItem.Event)?.eventId == eventId } == true
                         }
                     } ?: return@withLock false
                 }
@@ -2714,7 +2714,7 @@ class ConversationViewModel(
             log.e("No timeline controller to execute action")
             return Result.failure(RuntimeException("No TimelineController available"))
         }
-        val timelineItems = timelineItems.value
+        val timelineItems = presentation.value?.chronological
         if (timelineItems != null) {
             if (timelineItems.any { item -> (item.item as? MatrixTimelineItem.Event)?.eventId == eventId }) {
                 log.d { "Skip rebuilding timeline, focus item is already in current timeline" }

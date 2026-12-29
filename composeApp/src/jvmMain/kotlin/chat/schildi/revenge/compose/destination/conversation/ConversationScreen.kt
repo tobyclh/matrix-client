@@ -110,6 +110,7 @@ import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.first
@@ -222,7 +223,9 @@ fun ConversationScreen(
         val contentHeight = maxHeight
         val density = LocalDensity.current
 
-        val timelineItems = viewModel.timelineItems.collectAsState().value
+        val presentation = viewModel.presentation.collectAsState().value
+        val ready = presentation != null
+        val timelineItems = presentation?.chronological ?: persistentListOf()
         val debugLines = if (ScPrefs.SHOW_DEV_INFOS.value()) {
             viewModel.debugLines.collectAsState().value
         } else {
@@ -256,7 +259,7 @@ fun ConversationScreen(
             }
         }
 
-        if (timelineItems == null) {
+        val lines = if (!ready) {
             val isRoomPreview = when {
                 roomInfo != null -> roomInfo.currentUserMembership != CurrentUserMembership.JOINED
                 roomPreview != null -> roomPreview.membership != CurrentUserMembership.JOINED
@@ -267,51 +270,21 @@ fun ConversationScreen(
             }
             if (isRoomPreview) {
                 RoomPreviewScreen(roomInfo, roomPreview, viewModel, Modifier.fillMaxSize(), contentModifier)
-            } else {
-                var expired by remember(viewModel) { mutableStateOf(false) }
-                val lines = if (expired || destination.threadJump != null ||
-                    loadState.any { it.state == CheckpointLoadState.FAILED }) null else viewModel.recentLines()
-                if (lines == null) {
-                    SplashScreenContent(contentModifier, viewModel.loadState)
-                } else {
-                    LaunchedEffect(viewModel) {
-                        kotlinx.coroutines.delay(1000)
-                        expired = true
-                    }
-                    // No item actions, pagination, or read receipts until the live list takes over.
-                    val focused = destination.timelineParams is CreateTimelineParams.Focused
-                    Column(contentModifier.fillMaxSize()) {
-                        ConversationTopNavigation(
-                            viewModel,
-                            hasTimeline = false,
-                            compact = this@BoxWithConstraints.maxWidth < Dimens.compactActionBarThreshold,
-                        )
-                        // Measure newest first so even a short window shows the requested event.
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true, userScrollEnabled = false) {
-                            items(lines.size) { index ->
-                                val line = lines[index]
-                                Text(
-                                    line.sender,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(start = 16.dp, top = 8.dp),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    line.text,
-                                    maxLines = 3,
-                                    modifier = Modifier.padding(horizontal = 16.dp).traceRoomDraw(
-                                        openTrace, if (focused && index == 0) "targetPreviewDraw" else "previewDraw",
-                                    ),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(56.dp))
-                    }
-                }
+                return@BoxWithConstraints
             }
-            return@BoxWithConstraints
-        }
+            var expired by remember(viewModel) { mutableStateOf(false) }
+            val cached = if (expired || destination.threadJump != null ||
+                loadState.any { it.state == CheckpointLoadState.FAILED }) null else viewModel.recentLines()
+            if (cached == null) {
+                SplashScreenContent(contentModifier, viewModel.loadState)
+                return@BoxWithConstraints
+            }
+            LaunchedEffect(viewModel) {
+                kotlinx.coroutines.delay(1000)
+                expired = true
+            }
+            cached
+        } else null
 
         val actionContext = currentActionContext()
         LaunchedEffect(viewModel, destination.threadJump) {
@@ -348,7 +321,7 @@ fun ConversationScreen(
         }
 
         // Reverse layout keeps the current viewport anchored while live messages arrive.
-        val renderedItems = remember(timelineItems) { timelineItems.reversed().toPersistentList() }
+        val renderedItems = presentation?.rendered ?: persistentListOf()
         var scrolledToEvent by rememberSaveable(conversationKey) { mutableStateOf<String?>(null) }
         val targetEvent = viewModel.targetEvent.collectAsState().value
         val targetKey = targetEvent?.toString()
@@ -388,7 +361,7 @@ fun ConversationScreen(
                 },
             ),
         ) { LazyListState(targetIndex ?: 0, if (targetIndex == null) 0 else targetOffset) }
-        DisposableEffect(viewModel, listState) {
+        if (ready) DisposableEffect(viewModel, listState) {
             onDispose {
                 viewModel.savePreview(listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
             }
@@ -443,7 +416,7 @@ fun ConversationScreen(
             listState = listState,
             timeline = activeTimelineState?.preferredTimeline,
             itemCount = timelineItems.size,
-            enabled = allowPaginateAfterInitialLoad || timelineItems.isEmpty(),
+            enabled = ready && (allowPaginateAfterInitialLoad || timelineItems.isEmpty()),
             direction = Timeline.PaginationDirection.BACKWARDS,
             status = backwardPaginationStatus,
             paginate = viewModel::paginateBackward,
@@ -452,7 +425,7 @@ fun ConversationScreen(
             listState = listState,
             timeline = activeTimelineState?.preferredTimeline,
             itemCount = timelineItems.size,
-            enabled = allowPaginateAfterInitialLoad || timelineItems.isEmpty(),
+            enabled = ready && (allowPaginateAfterInitialLoad || timelineItems.isEmpty()),
             direction = Timeline.PaginationDirection.FORWARDS,
             status = forwardPaginationStatus,
             paginate = viewModel::paginateForward,
@@ -461,7 +434,7 @@ fun ConversationScreen(
         // Provider will be null if not allowed via settings
         val urlPreviewProvider = viewModel.urlPreviewStateProvider.collectAsState().value
         // Prefetch url preview metadata a window ahead of the visible items so we can avoid some visual jumps
-        if (urlPreviewProvider != null) {
+        if (ready && urlPreviewProvider != null) {
             LaunchedEffect(listState, urlPreviewProvider, timelineItems) {
                 snapshotFlow {
                     listState.layoutInfo.visibleItemsInfo
@@ -522,17 +495,17 @@ fun ConversationScreen(
                 .alpha(dragAlpha.value)
                 .dragAndDropTarget(
                     shouldStartDragAndDrop = { event ->
-                        event.hasDroppedFiles()
+                        ready && event.hasDroppedFiles()
                     },
                     target = fileDragTarget,
                 ),
             ) {
                 ConversationTopNavigation(
                     viewModel,
-                    hasTimeline = true,
+                    hasTimeline = ready,
                     compact = this@BoxWithConstraints.maxWidth < Dimens.compactActionBarThreshold,
                 )
-                if (viewModel.modeSupportsComposer && LocalThreadId.current == null) {
+                if (ready && viewModel.modeSupportsComposer && LocalThreadId.current == null) {
                     PinnedMessageStrip(viewModel)
                 }
 
@@ -565,7 +538,7 @@ fun ConversationScreen(
                         is CreateTimelineParams.Threaded -> true
                         else -> false
                     }
-                    if (ScPrefs.AUTO_MARK_AS_READ_TRIGGER.value() != ScPrefs.AutoMarkAsReadTrigger.NEVER.name &&
+                    if (ready && ScPrefs.AUTO_MARK_AS_READ_TRIGGER.value() != ScPrefs.AutoMarkAsReadTrigger.NEVER.name &&
                         shouldTrackLatestRead &&
                         allowPaginateAfterInitialLoad &&
                         destination.threadJump?.requestId == lastThreadJump
@@ -593,6 +566,7 @@ fun ConversationScreen(
                         Modifier.fillMaxSize(),
                         reverseLayout = true,
                         state = listState,
+                        userScrollEnabled = ready,
                         contentPadding = if (viewModel.modeSupportsComposer) {
                             PaddingValues()
                         } else {
@@ -601,15 +575,32 @@ fun ConversationScreen(
                                 .asPaddingValues()
                         }
                     ) {
+                        if (lines != null) {
+                            // Preview keys are separate so a skipped media event cannot shift the live anchor.
+                            val focused = destination.timelineParams is CreateTimelineParams.Focused
+                            items(lines.size, key = { "preview/$it" }, contentType = { "preview" }) { index ->
+                                val line = lines[index]
+                                Text(
+                                    line.sender,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    line.text,
+                                    maxLines = 3,
+                                    modifier = Modifier.padding(horizontal = 16.dp).traceRoomDraw(
+                                        openTrace, if (focused && index == 0) "targetPreviewDraw" else "previewDraw",
+                                    ),
+                                )
+                            }
+                        }
+                        val rows = presentation?.rows ?: persistentListOf()
                         itemsIndexed(
                             renderedItems,
-                            key = { index, item ->
-                                when (item.item) {
-                                    is MatrixTimelineItem.Event -> item.item.eventId ?: item.item.transactionId ?: index
-                                    MatrixTimelineItem.Other -> index
-                                    is MatrixTimelineItem.Virtual -> item.item.uniqueId
-                                }
-                            },
+                            key = { index, _ -> rows[index].key },
+                            contentType = { index, _ -> rows[index].type },
                         ) { index, item ->
                             // Reversed list, let's not confuse us too much and still say "previous = older"
                             val next = renderedItems.getOrNull(index - 1)
@@ -638,13 +629,8 @@ fun ConversationScreen(
                                 item = item,
                                 next = next,
                                 previous = previous,
-                                previousEvent = getNextItem(
-                                    index,
-                                    renderedItems::getOrNull,
-                                ) {
-                                    it.item is MatrixTimelineItem.Event
-                                }.first?.item as? MatrixTimelineItem.Event,
-                                roomMembersById = roomMembersById.value,
+                                previousEvent = rows[index].olderEvent,
+                                roomMembersById = if (rows[index].needsMembers) roomMembersById.value else persistentMapOf(),
                                 highlight = highlight,
                                 timestampSettings = timestampSettings,
                                 showBackwardPagingIndicator = showBackwardPagingIndicator,
@@ -652,14 +638,14 @@ fun ConversationScreen(
                                 debugSeparatorLines = currentDebugLines.toPersistentList(),
                             )
                         }
-                        if (renderedItems.isEmpty() && showBackwardPagingIndicator) {
+                        if (ready && renderedItems.isEmpty() && showBackwardPagingIndicator) {
                             item {
                                 PagingIndicator(Modifier.padding(vertical = Dimens.windowPadding))
                             }
                         }
                     }
 
-                    if (ScPrefs.FLOATING_DATE.value()) {
+                    if (ready && ScPrefs.FLOATING_DATE.value()) {
                         FloatingDateHeader(listState, renderedItems)
                     }
 
@@ -686,7 +672,7 @@ fun ConversationScreen(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Dimens.windowPadding),
                         verticalArrangement = Dimens.verticalArrangement,
                     ) {
-                        val showAnyFabs = !keyHandler.keyboardPrimaryWithoutSettingOverride.collectAsState().value
+                        val showAnyFabs = ready && !keyHandler.keyboardPrimaryWithoutSettingOverride.collectAsState().value
                         TimelineJumpFab(
                             Icons.Outlined.Visibility,
                             stringResource(Res.string.action_jump_to_unread),
@@ -702,10 +688,14 @@ fun ConversationScreen(
                     }
                 }
 
+                if (!ready) {
+                    Spacer(Modifier.height(56.dp))
+                    return@Column
+                }
                 val identityStateViolations = viewModel.identityStateViolations.collectAsState(null).value ?: persistentListOf()
                 IdentityStateChangesRow(
                     identityStateViolations,
-                    roomMembersById.value,
+                    if (identityStateViolations.isEmpty()) persistentMapOf() else roomMembersById.value,
                     acknowledge = { viewModel.acknowledgeIdentityStateChange(actionContext, it) },
                 )
 
