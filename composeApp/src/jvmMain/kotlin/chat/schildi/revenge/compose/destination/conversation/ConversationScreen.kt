@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import chat.schildi.revenge.compose.composer.EmojiPicker
 import chat.schildi.revenge.model.reactionKey
 import androidx.compose.runtime.getValue
@@ -243,9 +244,7 @@ fun ConversationScreen(
         val timestampSettings = viewModel.timestampSettings.collectAsState().value
 
         val roomInfo = viewModel.roomInfo.collectAsState().value
-        val roomPreview = viewModel.roomPreview.collectAsState().value
-        val loadState = viewModel.loadState.collectAsState().value
-        val activeTimelineState = viewModel.activeTimelineState.collectAsState().value
+        val activeTimelineState = if (ready) viewModel.activeTimelineState.collectAsState().value else null
         val isLive = activeTimelineState?.isLive != false
 
         // From room links we may not know if it's a space or other special type of room pre-join,
@@ -266,12 +265,16 @@ fun ConversationScreen(
 
         var prepared: List<chat.schildi.revenge.model.conversation.PreparedRow>? = null
         val lines = if (!ready) {
+            val roomPreview = viewModel.roomPreview.collectAsState().value
+            // Successful checkpoints need no new layout until the live presentation arrives.
+            val checkpoints = viewModel.loadState.collectAsState()
+            val failures by remember(checkpoints) {
+                derivedStateOf { checkpoints.value.filter { it.state == CheckpointLoadState.FAILED } }
+            }
             val isRoomPreview = when {
                 roomInfo != null -> roomInfo.currentUserMembership != CurrentUserMembership.JOINED
                 roomPreview != null -> roomPreview.membership != CurrentUserMembership.JOINED
-                loadState.any {
-                    it.checkpoint is LoadCheckPoint.RoomPreview && it.state == CheckpointLoadState.FAILED
-                } -> true
+                failures.any { it.checkpoint is LoadCheckPoint.RoomPreview } -> true
                 else -> false
             }
             if (isRoomPreview) {
@@ -280,7 +283,7 @@ fun ConversationScreen(
             }
             var expired by remember(viewModel) { mutableStateOf(false) }
             val canPreview = !expired && destination.threadJump == null &&
-                loadState.none { it.state == CheckpointLoadState.FAILED }
+                failures.isEmpty()
             if (canPreview) {
                 val revision = viewModel.snapshots?.changes?.collectAsState()?.value
                 prepared = remember(viewModel, revision, roomInfo) { viewModel.preparedSnapshot() }
@@ -419,46 +422,47 @@ fun ConversationScreen(
         }
 
         val timelineFitsScreen = remember { mutableStateOf(true) }
-        LaunchedEffect(listState, timelineItems) {
-            snapshotFlow {
-                listState.layoutInfo.visibleItemsInfo
-            }.collect { visible ->
-                timelineFitsScreen.value = visible.size >= timelineItems.size
-            }
-        }
-
-        TimelinePaginationEffect(
-            listState = listState,
-            timeline = activeTimelineState?.preferredTimeline,
-            itemCount = timelineItems.size,
-            enabled = ready && (allowPaginateAfterInitialLoad || timelineItems.isEmpty()),
-            direction = Timeline.PaginationDirection.BACKWARDS,
-            status = backwardPaginationStatus,
-            paginate = viewModel::paginateBackward,
-        )
-        TimelinePaginationEffect(
-            listState = listState,
-            timeline = activeTimelineState?.preferredTimeline,
-            itemCount = timelineItems.size,
-            enabled = ready && (allowPaginateAfterInitialLoad || timelineItems.isEmpty()),
-            direction = Timeline.PaginationDirection.FORWARDS,
-            status = forwardPaginationStatus,
-            paginate = viewModel::paginateForward,
-        )
-
-        // Provider will be null if not allowed via settings
-        val urlPreviewProvider = viewModel.urlPreviewStateProvider.collectAsState().value
-        // Prefetch url preview metadata a window ahead of the visible items so we can avoid some visual jumps
-        if (ready && urlPreviewProvider != null) {
-            LaunchedEffect(listState, urlPreviewProvider, timelineItems) {
+        val urlPreviewProvider = if (ready) viewModel.urlPreviewStateProvider.collectAsState().value else null
+        if (ready) {
+            LaunchedEffect(listState, timelineItems) {
                 snapshotFlow {
                     listState.layoutInfo.visibleItemsInfo
-                        .map { it.index }
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { it.min() to it.max() }
-                }.collect { visibleRange ->
-                    visibleRange?.let { (lo, hi) ->
-                        viewModel.prefetchUrlPreviews(lo, hi)
+                }.collect { visible ->
+                    timelineFitsScreen.value = visible.size >= timelineItems.size
+                }
+            }
+
+            TimelinePaginationEffect(
+                listState = listState,
+                timeline = activeTimelineState?.preferredTimeline,
+                itemCount = timelineItems.size,
+                enabled = allowPaginateAfterInitialLoad || timelineItems.isEmpty(),
+                direction = Timeline.PaginationDirection.BACKWARDS,
+                status = backwardPaginationStatus,
+                paginate = viewModel::paginateBackward,
+            )
+            TimelinePaginationEffect(
+                listState = listState,
+                timeline = activeTimelineState?.preferredTimeline,
+                itemCount = timelineItems.size,
+                enabled = allowPaginateAfterInitialLoad || timelineItems.isEmpty(),
+                direction = Timeline.PaginationDirection.FORWARDS,
+                status = forwardPaginationStatus,
+                paginate = viewModel::paginateForward,
+            )
+
+            // Prefetch url preview metadata a window ahead of the visible items so we can avoid some visual jumps
+            if (urlPreviewProvider != null) {
+                LaunchedEffect(listState, urlPreviewProvider, timelineItems) {
+                    snapshotFlow {
+                        listState.layoutInfo.visibleItemsInfo
+                            .map { it.index }
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { it.min() to it.max() }
+                    }.collect { visibleRange ->
+                        visibleRange?.let { (lo, hi) ->
+                            viewModel.prefetchUrlPreviews(lo, hi)
+                        }
                     }
                 }
             }
@@ -531,8 +535,8 @@ fun ConversationScreen(
                     Modifier.fillMaxWidth().weight(1f),
                 ) {
                     // Track whether we see bottom or latest read message for jump-to-message FABs
-                    val fullyReadEvent = viewModel.cachedFullyRead.collectAsState().value
-                    LaunchedEffect(listState, fullyReadEvent, renderedItems, isLive) {
+                    val fullyReadEvent = if (ready) viewModel.cachedFullyRead.collectAsState().value else null
+                    if (ready) LaunchedEffect(listState, fullyReadEvent, renderedItems, isLive) {
                         snapshotFlow {
                             val visible = listState.layoutInfo.visibleItemsInfo
                             val bottom = isLive && visible.firstOrNull()?.index?.let { it <= 1 } != false
@@ -669,7 +673,8 @@ fun ConversationScreen(
                         }
                     }
 
-                    if (ready && ScPrefs.FLOATING_DATE.value()) {
+                    if (!ready) return@Box
+                    if (ScPrefs.FLOATING_DATE.value()) {
                         FloatingDateHeader(listState, renderedItems)
                     }
 
@@ -696,7 +701,7 @@ fun ConversationScreen(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Dimens.windowPadding),
                         verticalArrangement = Dimens.verticalArrangement,
                     ) {
-                        val showAnyFabs = ready && !keyHandler.keyboardPrimaryWithoutSettingOverride.collectAsState().value
+                        val showAnyFabs = !keyHandler.keyboardPrimaryWithoutSettingOverride.collectAsState().value
                         TimelineJumpFab(
                             Icons.Outlined.Visibility,
                             stringResource(Res.string.action_jump_to_unread),

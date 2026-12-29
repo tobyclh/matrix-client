@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
@@ -36,7 +37,6 @@ import io.element.android.libraries.matrix.api.room.RoomNotificationSettings
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
-import kotlinx.coroutines.flow.flowOf
 import shire.res.generated.resources.Res
 import shire.res.generated.resources.action_context_favorite_toggle
 import shire.res.generated.resources.action_context_low_priority_toggle
@@ -56,7 +56,14 @@ import shire.res.generated.resources.action_reject_invite
 import kotlin.uuid.Uuid
 
 @Composable
-fun ScopedRoomSummary.contextMenu(inboxViewModel: InboxViewModel, focusId: Uuid): ImmutableList<ContextMenuEntry> {
+fun ScopedRoomSummary.contextMenu(inboxViewModel: InboxViewModel, focusId: Uuid): ImmutableList<ContextMenuEntry>? {
+    // A null list keeps the menu action registered for pointer and keyboard input.
+    val menus = LocalKeyboardActionHandler.current.currentOpenContextMenu.collectAsState()
+    val visible = remember(menus, focusId) {
+        derivedStateOf { menus.value?.hasMenu(focusId) == true }
+    }
+    if (!visible.value) return null
+
     return if (summary.isInvite()) {
         val isInviteSeen = UiState.appStateStore.isInviteSeenFlow(key).collectAsState(false).value
         listOfNotNull(
@@ -91,14 +98,8 @@ fun ScopedRoomSummary.contextMenu(inboxViewModel: InboxViewModel, focusId: Uuid)
             enterCommandModeContextMenuAction(),
         ).toPersistentList()
     } else {
-        val keyHandler = LocalKeyboardActionHandler.current
-        val isMenuVisible = keyHandler.currentOpenContextMenu.collectAsState().value?.hasMenu(focusId) == true
-        val notificationSettings = remember(inboxViewModel, this, isMenuVisible) {
-            if (isMenuVisible) {
-                inboxViewModel.followNotificationSettings(this)
-            } else {
-                flowOf(null)
-            }
+        val notificationSettings = remember(inboxViewModel, this) {
+            inboxViewModel.followNotificationSettings(this)
         }.collectAsState(null).value
 
         val unreadCounts = summary.unreadCounts()
