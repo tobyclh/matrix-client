@@ -21,8 +21,8 @@ I bring over selected upstream fixes. This branch also pins its own [SDK fork](h
 Clone with submodules and use a JDK, Rust and Cargo. The first build compiles the native libraries and generates Kotlin bindings.
 
 ```sh
-git clone --recurse-submodules https://github.com/tobyclh/schildi-revenge.git
-cd schildi-revenge
+git clone --recurse-submodules https://github.com/tobyclh/matrix-client.git
+cd matrix-client
 ./gradlew :composeApp:desktopTest
 ./gradlew :composeApp:run
 ```

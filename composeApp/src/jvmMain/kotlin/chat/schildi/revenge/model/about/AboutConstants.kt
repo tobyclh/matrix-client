@@ -8,7 +8,7 @@ import shire.res.generated.resources.about_privacy_policy
 import shire.res.generated.resources.about_source_code
 import shire.res.generated.resources.about_website
 
-const val REVENGE_SOURCE_URL = "https://github.com/tobyclh/schildi-revenge"
+const val REVENGE_SOURCE_URL = "https://github.com/tobyclh/matrix-client"
 const val REVENGE_SDK_SOURCE_URL = "https://github.com/tobyclh/matrix-rust-sdk"
 const val SCHILDI_NEXT_SOURCE_URL = "https://github.com/SchildiChat/schildichat-android-next"
 

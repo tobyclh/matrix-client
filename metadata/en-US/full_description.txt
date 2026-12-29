@@ -4,5 +4,5 @@ This client is currently still to be considered beta, so depending on your requi
 
 The Matrix protocol is a decentralized approach to modern messaging, allowing you to select a server provider of your choice (or even self-host your own server), enabling you to communicate with end-to-end encryption, shared message history across multiple devices, and more.
 
-Source code is available at https://github.com/tobyclh/schildi-revenge
+Source code is available at https://github.com/tobyclh/matrix-client
 More information about the Matrix protocol: https://matrix.org/
