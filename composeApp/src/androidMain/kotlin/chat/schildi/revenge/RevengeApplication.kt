@@ -20,6 +20,15 @@ import org.matrix.rustcomponents.sdk.initPlatform
 import kotlin.system.exitProcess
 
 class RevengeApplication : Application() {
+    private val trimScope by lazy { ScCoroutines.scope(Dispatchers.IO, "TrimIdleRooms") }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        trimScope.launch {
+            chat.schildi.revenge.model.conversation.idleRooms.discardIf { _, _ -> true }
+        }
+    }
+
     companion object {
         lateinit var instance: RevengeApplication
             private set

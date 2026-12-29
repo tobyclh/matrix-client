@@ -160,6 +160,7 @@ import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.media.MediaUploadHandler
 import io.element.android.libraries.matrix.api.room.CreateTimelineParams
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
+import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.api.room.Receipts
@@ -455,7 +456,7 @@ class ConversationViewModel(
 
     private val previewKey = ConversationKey(sessionId, roomId, (timelineParams as? CreateTimelineParams.Threaded)?.threadRootEventId)
 
-    private fun previewVersion(): PreviewVersion? {
+    private fun previewVersion(checkLive: Boolean = true): PreviewVersion? {
         when (timelineParams) {
             null, is CreateTimelineParams.Threaded -> Unit
             is CreateTimelineParams.Focused -> if (timelineParams.threadRootId != null) return null
@@ -465,7 +466,7 @@ class ConversationViewModel(
         if (!searchQuery.value.isNullOrBlank()) return null
         val summary = RevengeRoomListDataSource.cachedRoom(sessionId, roomId)?.summary ?: return null
         if (summary.info.currentUserMembership != CurrentUserMembership.JOINED ||
-            roomInfo.value?.currentUserMembership != CurrentUserMembership.JOINED) return null
+            (checkLive && roomInfo.value?.currentUserMembership != CurrentUserMembership.JOINED)) return null
         return PreviewVersion(summary.latestEventTimestamp ?: return null, summary.latestEvent.hashCode(), timelineFilterSettings.value)
     }
 
@@ -475,7 +476,10 @@ class ConversationViewModel(
             ?.windowEndingAt(initialTargetEvent)
     }
 
+    @Volatile private var reusableVersion: PreviewVersion? = null
+
     internal fun savePreview(atBottom: Boolean) {
+        reusableVersion = null
         if (timelineParams != null && timelineParams !is CreateTimelineParams.Threaded) return
         recentConversations.remove(previewKey)
         if (!atBottom) return
@@ -484,32 +488,51 @@ class ConversationViewModel(
         val client = clientFlow.value ?: return
         if (client !== UiState.currentClientFor(sessionId)) return
         val version = previewVersion() ?: return
+        if (timelineParams == null && state.items.size <= 150) reusableVersion = version
         recentConversations.save(previewKey, client, version, previewLines(state.items))
     }
 
     private val roomInvalidationFlow = MutableStateFlow(0)
 
-    private val baseRoom = combine(
+    private val baseRoom: StateFlow<BaseRoom?> = combine(
         clientFlow,
         timelineFilterSettings,
         roomInvalidationFlow,
-    ) { client, settings, _ ->
+    ) { client, settings, generation ->
         if (client == null) return@combine null
         opening?.mark("roomLookup")
-        client.getJoinedRoom(roomId, settings)?.let {
+        val version = if (timelineParams == null && generation == 0) previewVersion(checkLive = false) else null
+        val cached = version?.let { idleRooms.take(previewKey, client, it) }?.let {
+            if (it.info().currentUserMembership == CurrentUserMembership.JOINED) it else {
+                it.close()
+                null
+            }
+        }
+        if (cached != null) opening?.mark("roomReuse")
+        (cached ?: client.getJoinedRoom(roomId, settings))?.let { room ->
             opening?.mark("liveTimeline")
             loadStateHolder.set(LoadCheckPoint.Room, CheckpointLoadState.LOADED)
-            return@combine it
+            return@combine RoomLease(room) {
+                val saved = reusableVersion
+                if (saved != null && saved.filters == settings && generation == roomInvalidationFlow.value &&
+                    client === UiState.currentClientFor(sessionId) && room.info().currentUserMembership == CurrentUserMembership.JOINED
+                ) {
+                    idleRooms.put(previewKey, client, saved, room, client.sessionCoroutineScope)
+                } else {
+                    room.close()
+                }
+            }
         }
         // Fallback to show room preview
         client.getRoom(roomId)?.let {
             loadStateHolder.set(LoadCheckPoint.Room, CheckpointLoadState.LOADED_FALLBACK)
-            return@combine it
+            return@combine RoomLease(it)
         }
         loadStateHolder.set(LoadCheckPoint.Room, CheckpointLoadState.FAILED)
         null
     }
         .flowClosable()
+        .map { it?.room }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val joinedRoom = baseRoom

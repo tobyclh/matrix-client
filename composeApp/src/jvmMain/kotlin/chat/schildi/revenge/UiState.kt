@@ -222,6 +222,7 @@ object UiState {
         emit(sessions.associateBy { it.sessionId }.toPersistentHashMap())
     }.onEach {
         chat.schildi.revenge.model.conversation.recentConversations.retainClients(it)
+        chat.schildi.revenge.model.conversation.idleRooms.discardIf { key, owner -> it[key.session] !== owner }
     }.stateIn(scope, SharingStarted.Eagerly, persistentHashMapOf())
 
     val combinedSessions: CombinedSessions = matrixClients.map {
@@ -458,6 +459,7 @@ object UiState {
     }
 
     private suspend fun shutdownClients(clients: Collection<MatrixClient>) {
+        chat.schildi.revenge.model.conversation.idleRooms.discardIf { _, owner -> clients.any { it === owner } }
         clients.forEach { client ->
             try {
                 client.shutdownClient()
