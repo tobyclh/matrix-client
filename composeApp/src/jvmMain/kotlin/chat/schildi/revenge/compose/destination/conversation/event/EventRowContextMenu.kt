@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PublicOff
@@ -57,6 +58,7 @@ import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.timeline.item.EventThreadInfo
 import io.element.android.libraries.matrix.api.timeline.item.event.EventTimelineItem
+import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.MessageContent
 import io.element.android.libraries.matrix.api.timeline.item.event.MessageTypeWithAttachment
 import io.element.android.libraries.matrix.api.timeline.item.event.NoticeMessageType
@@ -83,6 +85,7 @@ import shire.res.generated.resources.action_react
 import shire.res.generated.resources.action_read_aloud
 import shire.res.generated.resources.action_redact
 import shire.res.generated.resources.action_reply
+import shire.res.generated.resources.action_retry
 import shire.res.generated.resources.action_stop_reading
 import shire.res.generated.resources.action_thread
 import shire.res.generated.resources.action_view_event_source
@@ -119,6 +122,11 @@ fun EventTimelineItem.contextMenu(
     val usesKeyboard = LocalKeyboardActionHandler.current.keyboardPrimaryWithoutSettingOverride.collectAsState().value
     val threadRootId = (threadInfo() as? EventThreadInfo.ThreadResponse)?.threadRootId?.value ?: eventId?.value
     return listOfNotNull(
+        ContextMenuActionEntry(
+            Res.string.action_retry.toStringHolder(),
+            rememberVectorPainter(Icons.Default.Refresh),
+            Action.Event.RetrySend,
+        ).takeIf { isOwn && localSendState is LocalEventSendState.Failed && sendHandleProvider() != null },
         ContextMenuActionEntry(
             Res.string.action_download_and_open.toStringHolder(),
             rememberVectorPainter(Icons.Default.OpenWith),
