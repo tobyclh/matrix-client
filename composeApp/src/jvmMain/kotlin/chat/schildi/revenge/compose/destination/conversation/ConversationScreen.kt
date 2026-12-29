@@ -361,6 +361,10 @@ fun ConversationScreen(
                 },
             ),
         ) { LazyListState(targetIndex ?: 0, if (targetIndex == null) 0 else targetOffset) }
+        if (ready) LaunchedEffect(viewModel, listState) {
+            snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
+                .collect { viewModel.atLiveBottom = it }
+        }
         if (ready) DisposableEffect(viewModel, listState) {
             onDispose {
                 viewModel.savePreview(listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)

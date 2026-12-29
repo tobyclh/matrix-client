@@ -34,6 +34,8 @@ internal class IdleRooms<K, V : AutoCloseable>(private val capacity: Int = 2, pr
         evicted?.dispose()
     }
 
+    fun contains(key: K) = synchronized(rooms) { key in rooms }
+
     fun take(key: K, owner: Any, version: Any): V? {
         val entry = synchronized(rooms) { rooms.remove(key) } ?: return null
         val valid = entry.owner === owner && entry.version == version && entry.timer.isActive

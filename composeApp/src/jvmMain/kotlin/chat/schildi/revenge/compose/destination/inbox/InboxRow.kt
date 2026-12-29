@@ -44,6 +44,7 @@ import chat.schildi.revenge.Destination
 import chat.schildi.revenge.Dimens
 import chat.schildi.revenge.LocalDestinationState
 import chat.schildi.revenge.UiState
+import chat.schildi.revenge.model.conversation.RoomHandoff
 import chat.schildi.revenge.actions.ActionResult
 import chat.schildi.revenge.actions.FocusRole
 import chat.schildi.revenge.actions.buildNavigationActionProvider
@@ -128,6 +129,9 @@ fun InboxRow(
                             copyActions = plainTextCopyAction { room.summary.info.name },
                         ) {
                             chat.schildi.revenge.RoomOpenTrace.begin(room.sessionId, room.summary.roomId, "inbox")
+                            if (room.summary.info.currentUserMembership == CurrentUserMembership.JOINED) {
+                                RoomHandoff.start(room.sessionId, room.summary.roomId)
+                            }
                             val openingShare = viewModel.consumePendingShareIntoDraft(actionContext, room.sessionId, room.summary.roomId)
                             Destination.Conversation(
                                 room.sessionId,

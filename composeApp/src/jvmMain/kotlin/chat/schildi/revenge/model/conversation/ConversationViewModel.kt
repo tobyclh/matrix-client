@@ -331,7 +331,7 @@ sealed interface EventJumpTarget {
     }
 }
 
-private fun buildScTimelineFilterSettings(lookup: (ScPref<*>) -> Any?) = ScTimelineFilterSettings(
+internal fun buildScTimelineFilterSettings(lookup: (ScPref<*>) -> Any?) = ScTimelineFilterSettings(
     showHiddenEvents = ScPrefs.VIEW_HIDDEN_EVENTS.safeLookup(lookup),
     showRedactions = ScPrefs.VIEW_REDACTIONS.safeLookup(lookup),
     preferHideThreadedEvents = !ScPrefs.THREAD_REPLIES_IN_MAIN_TIMELINE.safeLookup(lookup),
@@ -476,10 +476,18 @@ class ConversationViewModel(
             ?.windowEndingAt(initialTargetEvent)
     }
 
-    @Volatile private var reusableVersion: PreviewVersion? = null
+    // ViewModel cancellation may precede the UI disposal callback. Track position while visible.
+    @Volatile internal var atLiveBottom = false
+
+    private fun reusableVersion(): PreviewVersion? {
+        if (timelineParams != null || !atLiveBottom) return null
+        val state = activeTimelineState.value ?: return null
+        if (!state.isLive || state.mergeOffset >= 0 || state.items.size > 150) return null
+        return previewVersion()
+    }
 
     internal fun savePreview(atBottom: Boolean) {
-        reusableVersion = null
+        atLiveBottom = atBottom
         if (timelineParams != null && timelineParams !is CreateTimelineParams.Threaded) return
         recentConversations.remove(previewKey)
         if (!atBottom) return
@@ -488,7 +496,6 @@ class ConversationViewModel(
         val client = clientFlow.value ?: return
         if (client !== UiState.currentClientFor(sessionId)) return
         val version = previewVersion() ?: return
-        if (timelineParams == null && state.items.size <= 150) reusableVersion = version
         recentConversations.save(previewKey, client, version, previewLines(state.items))
     }
 
@@ -509,15 +516,20 @@ class ConversationViewModel(
             }
         }
         if (cached != null) opening?.mark("roomReuse")
-        (cached ?: client.getJoinedRoom(roomId, settings))?.let { room ->
+        val early = if (cached == null && timelineParams == null && generation == 0) {
+            RoomHandoff.claim(client, previewKey, settings)
+        } else null
+        if (early != null) opening?.mark("roomHandoff")
+        (cached ?: early ?: client.getJoinedRoom(roomId, settings))?.let { room ->
             opening?.mark("liveTimeline")
             loadStateHolder.set(LoadCheckPoint.Room, CheckpointLoadState.LOADED)
             return@combine RoomLease(room) {
-                val saved = reusableVersion
+                val saved = reusableVersion()
                 if (saved != null && saved.filters == settings && generation == roomInvalidationFlow.value &&
                     client === UiState.currentClientFor(sessionId) && room.info().currentUserMembership == CurrentUserMembership.JOINED
                 ) {
                     idleRooms.put(previewKey, client, saved, room, client.sessionCoroutineScope)
+                    opening?.mark("roomRetained")
                 } else {
                     room.close()
                 }
