@@ -24,6 +24,9 @@ kotlin {
     }
 
     sourceSets {
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
         jvmMain {
             kotlin.srcDirs(
                 "src/main/java",
