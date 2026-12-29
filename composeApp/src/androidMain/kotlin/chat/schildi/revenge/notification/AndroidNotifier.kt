@@ -126,11 +126,6 @@ object AndroidNotifier {
         val largeIcon = largeImage?.let { loadMediaBitmap(id.sessionId, it) }
 
         val channelId = when (id) {
-            is NotificationId.VerificationRequest -> {
-                // While we don't have push for these, and don't auto-dismiss either,
-                // no huge benefit in showing these
-                return
-            }
             is NotificationId.Event -> messageChannelId(id.sessionId)
             // is NotificationId.Room -> // What is this for without event ID?
             else -> APP_NOTICES_CHANNEL_ID
@@ -663,6 +658,13 @@ object AndroidNotifier {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         conversationDestination()?.let { destination ->
             intent.putExtra(MainActivity.EXTRA_DESTINATION, destination.serializedToString())
+        }
+        (this as? NotificationId.VerificationRequest)?.let { verification ->
+            intent.putExtra(
+                MainActivity.EXTRA_DESTINATION,
+                Destination.VerificationRequest(verification.sessionId).serializedToString(),
+            )
+            intent.putExtra(MainActivity.EXTRA_VERIFICATION_FLOW_ID, verification.flowId.value)
         }
         return intent
     }

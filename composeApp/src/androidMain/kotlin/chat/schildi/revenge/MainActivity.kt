@@ -47,12 +47,14 @@ import chat.schildi.revenge.model.DraftKey
 import chat.schildi.revenge.model.IncomingShare
 import chat.schildi.revenge.model.PendingShare
 import chat.schildi.revenge.model.SharedFile
+import chat.schildi.revenge.model.verification.RevengeDeviceVerificationProvider
 import chat.schildi.revenge.preferences.value
 import chat.schildi.revenge.util.filepicker.AndroidFilePickerLauncher
 import chat.schildi.revenge.util.filepicker.FilePicker
 import chat.schildi.theme.scColorScheme
 import co.touchlab.kermit.Logger
 import com.beeper.android.messageformat.markdown.MatrixMarkdownContent
+import io.element.android.libraries.matrix.api.core.FlowId
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,6 +129,7 @@ class MainActivity : ComponentActivity() {
         }
         this.destinationStateHolder = destinationStateHolder
         androidWindowManager.register(windowId, destinationStateHolder, this)
+        activateVerificationFromIntent(intent)
 
         if (savedInstanceState == null) {
             handleViewIntent(intent)
@@ -226,6 +229,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        activateVerificationFromIntent(intent)
         handleViewIntent(intent)
         handleShareIntent(intent)
         setIntent(intent)
@@ -239,6 +243,14 @@ class MainActivity : ComponentActivity() {
                     log.e("Failed to deserialize new intent destination", failure)
                 }
         }
+    }
+
+    private fun activateVerificationFromIntent(intent: Intent) {
+        val flowId = intent.getStringExtra(EXTRA_VERIFICATION_FLOW_ID) ?: return
+        val destination = intent.getStringExtra(EXTRA_DESTINATION)
+            ?.let { Destination.deserializedFromString(it).getOrNull() }
+            as? Destination.VerificationRequest ?: return
+        RevengeDeviceVerificationProvider.activateIncomingRequest(destination.sessionId, FlowId(flowId))
     }
 
     private fun handleViewIntent(intent: Intent) {
@@ -396,6 +408,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val STATE_DESTINATION = "destinationState"
         internal const val EXTRA_DESTINATION = "destination"
+        internal const val EXTRA_VERIFICATION_FLOW_ID = "verificationFlowId"
         internal const val EXTRA_PREVIOUS_WINDOW_ID = "previousWindowId"
         internal const val EXTRA_WINDOW_ID = "windowId"
     }

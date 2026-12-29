@@ -12,6 +12,7 @@ import chat.schildi.revenge.model.asCheckpointLoadedOrPending
 import chat.schildi.revenge.notification.platformNotify
 import chat.schildi.revenge.notification.toNotificationId
 import co.touchlab.kermit.Logger
+import io.element.android.libraries.matrix.api.core.FlowId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.verification.SessionVerificationServiceListener
 import io.element.android.libraries.matrix.api.verification.VerificationRequest
@@ -31,6 +32,7 @@ import shire.res.generated.resources.verification_incoming_request_prompt
 import shire.res.generated.resources.verification_incoming_request_summary
 import shire.res.generated.resources.verification_request_title
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -84,6 +86,8 @@ class DeviceVerificationProvider(
     private val activeRequests = MutableStateFlow<Map<SessionId, ScVerificationRequest>>(emptyMap())
     private val currentRequestDestinationCounts = ConcurrentMap<SessionId, AtomicInt>()
     private val incomingRequestListeners = ConcurrentMap<SessionId, VerificationListener>()
+    private val observing = AtomicBoolean(false)
+    private val pendingIncomingRequests = ConcurrentMap<String, ScIncomingVerificationRequest>()
 
     private inner class VerificationListener(
         val sessionId: SessionId,
@@ -95,6 +99,10 @@ class DeviceVerificationProvider(
                 ts = now,
                 request = verificationRequest,
             )
+            pendingIncomingRequests.entries.toList().forEach { (key, value) ->
+                if (value.isTimedOut()) pendingIncomingRequests.remove(key)
+            }
+            pendingIncomingRequests[pendingKey(sessionId, request.request.details.flowId)] = request
             UiState.postIncomingVerificationRequest(request)
             scope.launch {
                 platformNotify(
@@ -123,6 +131,7 @@ class DeviceVerificationProvider(
     ).stateIn(scope, SharingStarted.Lazily, null)
 
     fun observe() {
+        if (!observing.compareAndSet(expectedValue = false, newValue = true)) return
         verificationFlows.launchIn(scope)
     }
 
@@ -146,6 +155,7 @@ class DeviceVerificationProvider(
             false
         } else {
             (request.request as? VerificationRequest.Incoming)?.let {
+                pendingIncomingRequests.remove(pendingKey(request.sessionId, it.details.flowId))
                 scope.launch {
                     verificationService.acknowledgeVerificationRequest(it)
                 }
@@ -156,6 +166,14 @@ class DeviceVerificationProvider(
             true
         }
     }
+
+    fun activateIncomingRequest(sessionId: SessionId, flowId: FlowId): Boolean {
+        val request = pendingIncomingRequests[pendingKey(sessionId, flowId)]
+            ?.takeIf { !it.isTimedOut() } ?: return false
+        return setActiveRequest(request)
+    }
+
+    private fun pendingKey(sessionId: SessionId, flowId: FlowId) = "${sessionId.value}:${flowId.value}"
 
     fun registerRequestDestination(sessionId: SessionId) {
         val counter = currentRequestDestinationCounts.getOrPut(sessionId) { AtomicInt(0) }
