@@ -30,6 +30,7 @@ fun SenderAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = Dimens.avatarShape,
+    interactive: Boolean = true,
 ) {
     val avatarUrl = when (senderProfile) {
         is ProfileDetails.Ready -> senderProfile.avatarUrl
@@ -44,7 +45,7 @@ fun SenderAvatar(
     val roomId = LocalRoomContextSuggestionsProvider.current?.roomId
     Box(
         modifier.let {
-            if (sessionId == null) {
+            if (!interactive || sessionId == null) {
                 it
             } else {
                 it.keyFocusable(

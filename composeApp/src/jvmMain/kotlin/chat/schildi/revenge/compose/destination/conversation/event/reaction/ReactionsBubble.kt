@@ -75,50 +75,65 @@ fun ReactionsBubble(
         }
     ) {
         val includesSelf = reaction.senders.any { it.senderId == LocalSessionId.current }
-        Row(
-            modifier.let {
-                if (includesSelf) {
-                    it.background(MaterialTheme.colorScheme.surfaceVariant, Dimens.Conversation.reactionShape)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.onSurface,
-                            Dimens.Conversation.reactionShape
-                        )
-                } else {
-                    it.background(MaterialTheme.colorScheme.surfaceContainerHigh, Dimens.Conversation.reactionShape)
-                }
-            }
-                .clip(Dimens.Conversation.reactionShape)
-                .keyFocusable(
-                    id = focusId,
-                    role = FocusRole.NESTED_AUX_ITEM,
-                    actionProvider = actionProvider(
-                        primaryAction = InteractionAction.Invoke {
-                            viewModel.toggleReaction(eventOrTransactionId, reaction.key)
-                        },
-                        secondaryAction = if (eventId != null) {
-                            InteractionAction.Navigate {
-                                Destination.MessageReactions(viewModel.sessionId, viewModel.roomId, eventId)
-                            }
-                        } else {
-                            InteractionAction.ContextMenu(focusId, null)
-                        },
-                        copyActions = plainTextCopyAction { reaction.key },
-                    ),
-                )
-                .padding(
-                    horizontal = Dimens.Conversation.reactionInnerPaddingHorizontal,
-                    vertical = Dimens.Conversation.reactionInnerPaddingVertical,
+        ReactionChip(
+            reaction.key, reaction.shortcode, reaction.senders.size, includesSelf, modifier,
+            actions = Modifier.keyFocusable(
+                id = focusId,
+                role = FocusRole.NESTED_AUX_ITEM,
+                actionProvider = actionProvider(
+                    primaryAction = InteractionAction.Invoke {
+                        viewModel.toggleReaction(eventOrTransactionId, reaction.key)
+                    },
+                    secondaryAction = if (eventId != null) {
+                        InteractionAction.Navigate {
+                            Destination.MessageReactions(viewModel.sessionId, viewModel.roomId, eventId)
+                        }
+                    } else {
+                        InteractionAction.ContextMenu(focusId, null)
+                    },
+                    copyActions = plainTextCopyAction { reaction.key },
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ReactionContent(reaction.key, reaction.shortcode)
-            Text(
-                reaction.senders.size.toString(),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun ReactionChip(
+    value: String,
+    shortcode: String?,
+    count: Int,
+    includesSelf: Boolean,
+    modifier: Modifier = Modifier,
+    actions: Modifier = Modifier,
+) {
+    Row(
+        modifier.let {
+            if (includesSelf) {
+                it.background(MaterialTheme.colorScheme.surfaceVariant, Dimens.Conversation.reactionShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.onSurface,
+                        Dimens.Conversation.reactionShape
+                    )
+            } else {
+                it.background(MaterialTheme.colorScheme.surfaceContainerHigh, Dimens.Conversation.reactionShape)
+            }
         }
+            .clip(Dimens.Conversation.reactionShape)
+            .then(actions)
+            .padding(
+                horizontal = Dimens.Conversation.reactionInnerPaddingHorizontal,
+                vertical = Dimens.Conversation.reactionInnerPaddingVertical,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ReactionContent(value, shortcode)
+        Text(
+            count.toString(),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

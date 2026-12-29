@@ -264,6 +264,7 @@ fun ConversationScreen(
             }
         }
 
+        var prepared: List<chat.schildi.revenge.model.conversation.PreparedRow>? = null
         val lines = if (!ready) {
             val isRoomPreview = when {
                 roomInfo != null -> roomInfo.currentUserMembership != CurrentUserMembership.JOINED
@@ -278,9 +279,14 @@ fun ConversationScreen(
                 return@BoxWithConstraints
             }
             var expired by remember(viewModel) { mutableStateOf(false) }
-            val cached = if (expired || destination.threadJump != null ||
-                loadState.any { it.state == CheckpointLoadState.FAILED }) null else viewModel.recentLines()
-            if (cached == null) {
+            val canPreview = !expired && destination.threadJump == null &&
+                loadState.none { it.state == CheckpointLoadState.FAILED }
+            if (canPreview) {
+                val revision = viewModel.snapshots?.changes?.collectAsState()?.value
+                prepared = remember(viewModel, revision, roomInfo) { viewModel.preparedSnapshot() }
+            }
+            val cached = if (canPreview && prepared == null) viewModel.recentLines() else null
+            if (cached == null && prepared == null) {
                 SplashScreenContent(contentModifier, viewModel.loadState)
                 return@BoxWithConstraints
             }
@@ -584,6 +590,14 @@ fun ConversationScreen(
                                 .asPaddingValues()
                         }
                     ) {
+                        prepared?.let { rows ->
+                            items(rows.size, key = { EventId(rows[it].row.id) }, contentType = { "snapshot" }) { index ->
+                                SnapshotMessage(
+                                    rows[index], rows.getOrNull(index + 1)?.row,
+                                    Modifier.traceRoomDraw(openTrace, "snapshotDraw").traceRoomDraw(openTrace, "previewDraw"),
+                                )
+                            }
+                        }
                         if (lines != null) {
                             // Preview keys are separate so a skipped media event cannot shift the live anchor.
                             val focused = destination.timelineParams is CreateTimelineParams.Focused
