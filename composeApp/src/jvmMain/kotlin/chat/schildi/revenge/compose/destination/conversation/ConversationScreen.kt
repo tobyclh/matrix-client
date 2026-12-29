@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import chat.schildi.revenge.compose.composer.EmojiPicker
@@ -58,6 +59,7 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chat.schildi.lib.preferences.ScPrefs
 import chat.schildi.resources.toStringHolder
@@ -170,7 +172,10 @@ fun ConversationScreen(
     val keyHandler = LocalKeyboardActionHandler.current
     val conversationKey = viewModelKey(destination)
     val openTrace = RoomOpenTrace.current(destination.sessionId, destination.roomId)
+    // The window outlives a popped chat. Release its collectors and SDK lease with this destination.
+    val conversationOwner = key(conversationKey) { rememberViewModelStoreOwner() }
     val viewModel: ConversationViewModel = viewModel(
+        viewModelStoreOwner = conversationOwner,
         key = conversationKey,
         factory = ConversationViewModel.factory(
             destination.sessionId,
