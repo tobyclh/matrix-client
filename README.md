@@ -8,10 +8,10 @@ Most of my changes here are vibe-coded. I use AI coding agents to implement idea
 
 ## What I’ve changed
 
-- **Emoji and reactions.** Browse or search standard emoji and room and space packs. Pick a reaction in one tap. The quick menu remembers custom reactions. When a bridge publishes no pack, the picker can reuse images from the latest 100 loaded timeline items. History for those images stays within the account and direct parent space, or the room if the parent is ambiguous. An emoji picked in an empty composer sends immediately. If you’re writing or editing, it goes into the draft.
+- **Emoji and reactions.** Browse or search standard emoji and room and space packs. The picker and composer search offline using aliases from [gemoji](https://github.com/github/gemoji) and [emoji-data](https://github.com/iamcal/emoji-data). Pick a reaction in one tap. The quick menu remembers custom reactions. When a bridge publishes no pack, the picker can reuse images from the latest 100 loaded timeline items. History for those images stays within the account and direct parent space, or the room if the parent is ambiguous. An emoji picked in an empty composer sends immediately. If you’re writing or editing, it goes into the draft.
 - **Navigation.** Use Ctrl+B to focus the chat list, page through the timeline and jump to pinned messages or threads. Thread footers show unread and total replies.
 - **Media.** Record and trim voice messages with a waveform, loop bridged GIF videos inline and open HEIC photos on Linux.
-- **Room opening.** Recently visited rooms can show a short text preview while the live timeline loads. The client reuses parsed messages and has opt-in [room timing diagnostics](ANDROID.md#measuring-room-opens).
+- **Room opening.** Recently visited rooms can show a short text preview while the live timeline loads. The client prepares rows off the UI thread, reuses parsed messages and can keep two recently closed live rooms for up to 15 seconds. It has opt-in [room timing diagnostics](ANDROID.md#measuring-room-opens).
 - **Local setup.** The app uses the monochrome Matrix mark, optional on-device read-aloud support and a self-hosted push migration for a specific legacy debug installation. Some integrations depend on infrastructure or native libraries specific to my devices.
 
 I bring over selected upstream fixes. This branch also pins its own [SDK fork](https://github.com/tobyclh/matrix-rust-sdk). The original package IDs and data directories keep existing installations and settings usable.

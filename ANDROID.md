@@ -49,6 +49,21 @@ by the monotonic start time in `id`. Each `us` value is elapsed microseconds
 from touch release for inbox taps or from decoded destination handling for
 intents. The latter excludes Android notification delivery and process startup.
 
+For immediate repeats, look for `roomReuse` between `roomLookup` and
+`liveTimeline`. The client keeps at most two eligible live rooms for 15
+seconds after closing them at the bottom of the timeline. The
+`roomRetained` marker records release into this pool. On a miss,
+`roomHandoff` records when inbox navigation started the lookup early.
+Repeat after 15 seconds to measure a preview without a retained room. Restarting
+the process clears both caches.
+
+Record the ART compilation state for each build. A new sideload can
+report `verify`. To measure ahead-of-time compilation separately, run
+`adb shell cmd package compile -m speed -f chat.schildi.revenge`,
+restart the process and repeat. This uses additional storage and can
+be superseded by a package update. Check the state with
+`adb shell dumpsys package chat.schildi.revenge`.
+
 Compare median and p90 for `previewDraw` and `liveDraw` separately. For a
 focused intent use `targetPreviewDraw` and `targetDraw` to require the exact
 event. A missing preview is a cache miss or a live list that won the race.
