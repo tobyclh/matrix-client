@@ -50,12 +50,23 @@ from touch release for inbox taps or from decoded destination handling for
 intents. The latter excludes Android notification delivery and process startup.
 
 For immediate repeats, look for `roomReuse` between `roomLookup` and
-`liveTimeline`. The client keeps at most two eligible live rooms for 15
+`liveTimeline`. The client keeps at most eight eligible live rooms for 60
 seconds after closing them at the bottom of the timeline. The
 `roomRetained` marker records release into this pool. On a miss,
 `roomHandoff` records when inbox navigation started the lookup early.
-Repeat after 15 seconds to measure a preview without a retained room. Restarting
-the process clears both caches.
+Restart the process to test disk restoration without an idle SDK room.
+The app prepares the eight most recently written snapshots per login on
+a background dispatcher. Open the same room again after the inbox appears.
+Look for `snapshotPrepared` on the first visit and `snapshotDraw` after the
+restart. A count of zero on preparation means no eligible messages were
+captured. `previewDraw` includes the shorter in-process text fallback.
+
+Snapshots are limited to 12 eligible rows per room and expire for display
+after 24 hours. They require the same login, joined membership, latest message and
+timeline filters. They are read-only and cannot trigger read receipts.
+Android stores the per-login key in Android Keystore. Desktop stores it
+separately from the cache under the session data directory. The desktop
+key is accessible to processes with access to that directory.
 
 Record the ART compilation state for each build. A new sideload can
 report `verify`. To measure ahead-of-time compilation separately, run
