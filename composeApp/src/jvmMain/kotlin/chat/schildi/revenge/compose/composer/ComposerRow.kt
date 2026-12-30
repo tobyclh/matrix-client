@@ -248,83 +248,85 @@ fun ComposerRow(
                     val textFieldState = viewModel.textFieldState.collectAsState().value
                     val currentTextFieldState = rememberUpdatedState(textFieldState)
                     val isTextComposing = remember { { currentTextFieldState.value.hasImeComposition() } }
-                    MatrixMarkdownTextField(
-                        state = textFieldState,
-                        features = if (format == ComposerFormat.MARKDOWN) markdownFeatures else emptySet(),
-                        allowFormattedPaste = format == ComposerFormat.MARKDOWN,
-                        allowPasteRoomMentions = viewModel.canPingRoom.collectAsState().value,
-                        inputTransformation = if (isSendInProgress) rejectAllInput else null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(MaterialTheme.colorScheme.surface, Dimens.Conversation.Composer.shape)
-                            .keyFocusable(
-                                role = FocusRole.MESSAGE_COMPOSER,
-                                actionProvider = actionProvider(isTextComposing = isTextComposing),
-                                shape = Dimens.Conversation.Composer.shape,
-                            ) {
-                                resolveFocusableBorderColor(
-                                    keyboard = MaterialTheme.colorScheme.onSurface,
-                                    none = if (isFocused) {
-                                        MaterialTheme.colorScheme.outline
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                )
-                            }
-                            .interceptHardwareComposerEnter()
-                            .thenIf(!isSendInProgress) {
-                                platformReceiveComposerContent(
-                                    onPasteHtml = if (format == ComposerFormat.HTML) textFieldState::insertAtCursor else null,
-                                    onAttachment = { read ->
-                                        !isLoadingAttachment && viewModel.pasteAttachment(actionContext, read) is ActionResult.Success
-                                    },
-                                )
-                            }
-                            .onFocusChanged {
-                                isFocused = it.isFocused
-                            },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                        lineLimits = TextFieldLineLimits.MultiLine(
-                            maxHeightInLines = if (isFocused) {
-                                maxLinesFocused
-                            } else {
-                                min(maxLinesUnfocused, maxLinesFocused)
-                            }
-                        ),
-                        textStyle = textStyle,
-                        preFormatStyle = MessageFormatDefaults.composerParseStyle,
-                        formatter = matrixBodyFormatter(forComposer = true),
-                        drawStyle = matrixBodyDrawStyle(forComposer = true),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                        placeholder = { ComposerPlaceholder(draftState, composerInfo, formatSetting, baseTextStyle) },
-                        inlineContent = { result ->
-                            result.toInlineContent(textStyle, textColor)
-                        },
-                        decorator = { content ->
-                            Column(
-                                modifier = Modifier
-                                    .heightIn(min = Dimens.Conversation.Composer.minHeight)
-                                    .padding(Dimens.Conversation.Composer.innerPadding),
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                val cachedType = remember { mutableStateOf(draftState.type) }
-                                AnimatedVisibility(
-                                    draftState.type.needsComposerLabel(),
-                                    enter = expandVertically(Dimens.tween()) + fadeIn(Dimens.tween()),
-                                    exit = shrinkVertically(Dimens.tween()) + fadeOut(Dimens.tween()),
+                    DictationInput(viewModel) {
+                        MatrixMarkdownTextField(
+                            state = textFieldState,
+                            features = if (format == ComposerFormat.MARKDOWN) markdownFeatures else emptySet(),
+                            allowFormattedPaste = format == ComposerFormat.MARKDOWN,
+                            allowPasteRoomMentions = viewModel.canPingRoom.collectAsState().value,
+                            inputTransformation = if (isSendInProgress) rejectAllInput else null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(MaterialTheme.colorScheme.surface, Dimens.Conversation.Composer.shape)
+                                .keyFocusable(
+                                    role = FocusRole.MESSAGE_COMPOSER,
+                                    actionProvider = actionProvider(isTextComposing = isTextComposing),
+                                    shape = Dimens.Conversation.Composer.shape,
                                 ) {
-                                    val effectiveType = draftState.type.takeIf { it.needsComposerLabel() } ?: cachedType.value
-                                    SideEffect(effectiveType) {
-                                        cachedType.value = effectiveType
-                                    }
-                                    ComposerHint(effectiveType, draftState.customEventType, draftState.stateKey)
+                                    resolveFocusableBorderColor(
+                                        keyboard = MaterialTheme.colorScheme.onSurface,
+                                        none = if (isFocused) {
+                                            MaterialTheme.colorScheme.outline
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                    )
                                 }
-                                content()
-                            }
-                        },
-                    )
+                                .interceptHardwareComposerEnter()
+                                .thenIf(!isSendInProgress) {
+                                    platformReceiveComposerContent(
+                                        onPasteHtml = if (format == ComposerFormat.HTML) textFieldState::insertAtCursor else null,
+                                        onAttachment = { read ->
+                                            !isLoadingAttachment && viewModel.pasteAttachment(actionContext, read) is ActionResult.Success
+                                        },
+                                    )
+                                }
+                                .onFocusChanged {
+                                    isFocused = it.isFocused
+                                },
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                            ),
+                            lineLimits = TextFieldLineLimits.MultiLine(
+                                maxHeightInLines = if (isFocused) {
+                                    maxLinesFocused
+                                } else {
+                                    min(maxLinesUnfocused, maxLinesFocused)
+                                }
+                            ),
+                            textStyle = textStyle,
+                            preFormatStyle = MessageFormatDefaults.composerParseStyle,
+                            formatter = matrixBodyFormatter(forComposer = true),
+                            drawStyle = matrixBodyDrawStyle(forComposer = true),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                            placeholder = { ComposerPlaceholder(draftState, composerInfo, formatSetting, baseTextStyle) },
+                            inlineContent = { result ->
+                                result.toInlineContent(textStyle, textColor)
+                            },
+                            decorator = { content ->
+                                Column(
+                                    modifier = Modifier
+                                        .heightIn(min = Dimens.Conversation.Composer.minHeight)
+                                        .padding(Dimens.Conversation.Composer.innerPadding),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    val cachedType = remember { mutableStateOf(draftState.type) }
+                                    AnimatedVisibility(
+                                        draftState.type.needsComposerLabel(),
+                                        enter = expandVertically(Dimens.tween()) + fadeIn(Dimens.tween()),
+                                        exit = shrinkVertically(Dimens.tween()) + fadeOut(Dimens.tween()),
+                                    ) {
+                                        val effectiveType = draftState.type.takeIf { it.needsComposerLabel() } ?: cachedType.value
+                                        SideEffect(effectiveType) {
+                                            cachedType.value = effectiveType
+                                        }
+                                        ComposerHint(effectiveType, draftState.customEventType, draftState.stateKey)
+                                    }
+                                    content()
+                                }
+                            },
+                        )
+                    }
                     if (draftState.type == DraftType.TEXT && draftState.attachment == null) {
                         var showEmoji by remember(viewModel) { mutableStateOf(false) }
                         val title = if (draftState.textContent.text.isEmpty() && draftState.editEventId == null)
