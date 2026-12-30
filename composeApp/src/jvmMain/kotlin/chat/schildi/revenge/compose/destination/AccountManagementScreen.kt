@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Verified
@@ -48,6 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
@@ -358,12 +366,22 @@ private fun AccountStatusIcon(
     }
 }
 
+internal data class LoginAddress(val server: String, val username: String = "")
+
+internal fun parseLoginAddress(input: String): LoginAddress {
+    val value = input.trim()
+    val separator = value.indexOf(':')
+    if (!value.startsWith('@') || separator <= 1 || separator == value.lastIndex) return LoginAddress(value)
+    return LoginAddress(value.substring(separator + 1), value.substring(1, separator))
+}
+
 @Composable
 private fun NewLogin(viewModel: AccountManagementViewModel) {
     val setHomeserverInProgress = remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val actionContext = currentActionContext()
     var homeserver by remember { mutableStateOf(TextFieldValue()) }
+    var suggestedUsername by remember { mutableStateOf("") }
     var hsDetails by remember(homeserver.text) { mutableStateOf<Result<MatrixHomeServerDetails>?>(null) }
     var loginVariant by remember(homeserver.text) { mutableStateOf<LoginVariant?>(null) }
     val loginError = remember(homeserver.text) { mutableStateOf<String?>(null) }
@@ -412,8 +430,12 @@ private fun NewLogin(viewModel: AccountManagementViewModel) {
         ) {
             OutlinedTextField(
                 value = homeserver,
-                onValueChange = { homeserver = it },
-                label = { Text(stringResource(Res.string.hint_homeserver)) },
+                onValueChange = {
+                    homeserver = it
+                    suggestedUsername = ""
+                },
+                label = { Text(stringResource(Res.string.hint_homeserver) + " / @user:server") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 singleLine = true,
                 modifier = Modifier.weight(1f).keyFocusable(FocusRole.TEXT_FIELD_SINGLE_LINE),
                 enabled = loginVariant == null && !setHomeserverInProgress.value,
@@ -437,10 +459,13 @@ private fun NewLogin(viewModel: AccountManagementViewModel) {
                             if (setHomeserverInProgress.value) {
                                 return@AccountManagementButton false
                             }
+                            val address = parseLoginAddress(homeserver.text)
+                            homeserver = TextFieldValue(address.server)
+                            suggestedUsername = address.username
                             setHomeserverInProgress.value = true
                             scope.launch {
                                 try {
-                                    viewModel.setHomeserver(homeserver.text)
+                                    viewModel.setHomeserver(address.server)
                                         .also {
                                             hsDetails = it
                                         }
@@ -516,7 +541,8 @@ private fun NewLogin(viewModel: AccountManagementViewModel) {
             }
 
             LoginVariant.PASSWORD -> {
-                PasswordLogin(viewModel, loginError) {
+                PasswordLogin(viewModel, loginError, suggestedUsername) {
+                    suggestedUsername = ""
                     homeserver = TextFieldValue()
                 }
             }
@@ -544,25 +570,60 @@ private fun NewLogin(viewModel: AccountManagementViewModel) {
 private fun ColumnScope.PasswordLogin(
     viewModel: AccountManagementViewModel,
     loginError: MutableState<String?>,
+    suggestedUsername: String,
     onSuccess: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var username by remember { mutableStateOf(TextFieldValue()) }
+    val autofill = LocalAutofillManager.current
+    var username by remember(suggestedUsername) { mutableStateOf(TextFieldValue(suggestedUsername)) }
     var password by remember { mutableStateOf(TextFieldValue()) }
     val loginInProgress = remember { mutableStateOf(false) }
+    // TODO move state to VM
+    fun loginWithPassword(): Boolean {
+        val log = Logger.withTag("AccountLogin")
+        if (username.text.isBlank() || password.text.isBlank()) return false
+        if (loginInProgress.value) {
+            log.w("Ignoring login request, already logging in")
+            return false
+        }
+        loginInProgress.value = true
+        scope.launch {
+            loginError.value = null
+            try {
+                val result = viewModel.loginWithPassword(username.text, password.text)
+                if (result.isSuccess) {
+                    autofill?.commit()
+                    password = TextFieldValue()
+                    username = TextFieldValue()
+                    onSuccess()
+                } else {
+                    loginError.value = result.exceptionOrNull()?.let { it.message ?: it.toString() }
+                        ?: "Login failed without exception"
+                }
+            } finally {
+                loginInProgress.value = false
+            }
+        }
+        return true
+    }
     OutlinedTextField(
         value = username,
         onValueChange = { username = it },
         label = { Text(stringResource(Res.string.hint_username)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().keyFocusable(FocusRole.TEXT_FIELD_SINGLE_LINE),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().keyFocusable(FocusRole.TEXT_FIELD_SINGLE_LINE)
+            .semantics { contentType = ContentType.Username },
     )
     val passwordVisible = remember { mutableStateOf(false) }
     OutlinedTextField(
         value = password,
         onValueChange = { password = it },
         label = { Text(stringResource(Res.string.hint_password)) },
-        modifier = Modifier.fillMaxWidth().keyFocusable(FocusRole.TEXT_FIELD_SINGLE_LINE),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { loginWithPassword() }),
+        modifier = Modifier.fillMaxWidth().keyFocusable(FocusRole.TEXT_FIELD_SINGLE_LINE)
+            .semantics { contentType = ContentType.Password },
         visualTransformation = if (passwordVisible.value) {
             VisualTransformation.None
         } else {
@@ -586,32 +647,6 @@ private fun ColumnScope.PasswordLogin(
             }
         }
     )
-    // TODO move state to VM
-    fun loginWithPassword(): Boolean {
-        val log = Logger.withTag("AccountLogin")
-        if (loginInProgress.value) {
-            log.w("Ignoring login request, already logging in")
-            return false
-        }
-        scope.launch {
-            loginInProgress.value = true
-            loginError.value = null
-            try {
-                val result = viewModel.loginWithPassword(username.text, password.text)
-                if (result.isSuccess) {
-                    password = TextFieldValue()
-                    username = TextFieldValue()
-                    onSuccess()
-                } else {
-                    loginError.value = result.exceptionOrNull()?.let { it.message ?: it.toString() }
-                        ?: "Login failed without exception"
-                }
-            } finally {
-                loginInProgress.value = false
-            }
-        }
-        return true
-    }
     AccountManagementButton(
         stringResource(Res.string.action_login),
         enabled = !loginInProgress.value && username.text.isNotBlank() && password.text.isNotBlank(),
