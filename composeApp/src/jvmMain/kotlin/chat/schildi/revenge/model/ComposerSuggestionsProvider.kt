@@ -66,26 +66,30 @@ private fun Emoji.Details.reactionAliases(): List<String> = when (string) {
     else -> aliases
 }
 
-class ComposerSuggestionsProvider(
+internal class ComposerSuggestionsProvider(
     queryFlow: Flow<ComposerState>,
     userIdSuggestionsProvider: UserIdSuggestionsProvider,
     canPingRoomFlow: Flow<Boolean>,
     imagePackFlow: Flow<List<ImagePackWithSource>?>,
     recentEmojiFlow: Flow<List<RecentEmoji>>,
+    threadFlow: Flow<List<ShizukoThread>?> = kotlinx.coroutines.flow.flowOf(null),
 ) {
     private val rawSuggestions = combine(
-        queryFlow,
+        combine(queryFlow, threadFlow) { query, threads -> query to threads },
         userIdSuggestionsProvider.userIdInRoomSuggestions,
         canPingRoomFlow,
         imagePackFlow,
         recentEmojiFlow,
-    ) { query, userIds, canPingRoom, imagePacks, recentEmojis ->
+    ) { (query, threads), userIds, canPingRoom, imagePacks, recentEmojis ->
         if (query !is DraftValue) {
             return@combine ComposerSuggestionsState()
         }
-        val currentCompletionEntity = query.getCurrentCompletionEntity()?.text
+        val completion = query.getCurrentCompletionEntity()
             ?: return@combine ComposerSuggestionsState()
+        val currentCompletionEntity = completion.text
         when {
+            threads != null && query.type == DraftType.TEXT && currentCompletionEntity.startsWith("/") ->
+                ComposerSuggestionsState(shizukoCommands(currentCompletionEntity, completion.start).toImmutableList())
             currentCompletionEntity.startsWith("@") && query.allowsMention -> {
                 val search = currentCompletionEntity.substring(1)
                 // Mentions
@@ -105,7 +109,9 @@ class ComposerSuggestionsProvider(
                     emptyList()
                 }
                 ComposerSuggestionsState(
-                    suggestions = (userSuggestions + roomSuggestions).toImmutableList(),
+                    suggestions = ((if (threads != null && query.type == DraftType.TEXT)
+                        shizukoThreads(currentCompletionEntity, threads) else emptyList()) +
+                        userSuggestions + roomSuggestions).toImmutableList(),
                 )
             }
             currentCompletionEntity.startsWith(":") && query.allowsCustomEmote ||

@@ -66,6 +66,12 @@ import chat.schildi.revenge.model.ComposerEmojiSuggestion
 import chat.schildi.revenge.model.ComposerRoomInfo
 import chat.schildi.revenge.model.ComposerState
 import chat.schildi.revenge.model.ComposerSuggestion
+import chat.schildi.revenge.model.SHIZUKO_INDEX
+import chat.schildi.revenge.model.isShizukoChat
+import chat.schildi.revenge.model.ShizukoThread
+import chat.schildi.revenge.model.ShizukoSuggestion
+import chat.schildi.revenge.model.parseShizukoIndex
+import chat.schildi.revenge.model.insertAfter
 import chat.schildi.revenge.model.ComposerSuggestionsProvider
 import chat.schildi.revenge.model.ComposerSuggestionsState
 import chat.schildi.revenge.compose.media.canSendSelection
@@ -1289,7 +1295,36 @@ class ConversationViewModel(
         quickReactions(reactions, usage.map { it.emoji }, packs.orEmpty(), scope)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
+    private val isShizuko = roomMembers.map { members ->
+        if (members.none { it.userId.value.startsWith("@shizuko:") }) return@map false
+        val joined = members.filter { it.membership == RoomMembershipState.JOIN }
+            .mapTo(mutableSetOf()) { it.userId.value }
+        isShizukoChat(sessionId.value, joined)
+    }.distinctUntilChanged()
+
+    // Only the boolean transition triggers a fetch. No draft text is sent to the homeserver.
+    private val shizukoThreads: Flow<List<ShizukoThread>?> = isShizuko.flatMapLatest { enabled ->
+        if (!enabled) return@flatMapLatest flowOf(null)
+        composerState.map { draft ->
+            draft is DraftValue && draft.type == DraftType.TEXT &&
+                draft.getCurrentCompletionEntity()?.text?.startsWith("@") == true
+        }.distinctUntilChanged().flatMapLatest hints@{ active ->
+            if (!active) return@hints flowOf(emptyList<ShizukoThread>())
+            flow {
+                emit(emptyList<ShizukoThread>())
+                val client = clientFlow.filterNotNull().first()
+                client.getRoomAccountData(roomId, SHIZUKO_INDEX).getOrNull()?.let { emit(parseShizukoIndex(it)) }
+                // A typing notice may have just triggered a refresh on Spinny.
+                repeat(2) { attempt ->
+                    if (attempt > 0) kotlinx.coroutines.delay(1800)
+                    client.fetchRoomAccountData(roomId, SHIZUKO_INDEX).getOrNull()?.let { emit(parseShizukoIndex(it)) }
+                }
+            }
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
     private val composerSuggestionsProvider = ComposerSuggestionsProvider(
+        threadFlow = shizukoThreads,
         queryFlow = composerState,
         userIdSuggestionsProvider = this,
         canPingRoomFlow = canPingRoom,
@@ -1901,11 +1936,10 @@ class ConversationViewModel(
         val buildDraftEntity = suggestion.buildDraftEntity
         val shouldAppendSpace = suggestion.shouldAppendSpace
         if (buildDraftEntity == null) {
-            val insertion = if (shouldAppendSpace) {
-                suggestion.value + " "
-            } else {
-                suggestion.value
-            }
+            val value = if (suggestion is ShizukoSuggestion) {
+                suggestion.insertAfter(draft.textContent.text.substring(0, completionEntity.start))
+            } else suggestion.value
+            val insertion = if (shouldAppendSpace) "$value " else value
             draftState.textFieldState.edit {
                 replace(completionEntity.start, completionEntity.end, insertion)
             }
