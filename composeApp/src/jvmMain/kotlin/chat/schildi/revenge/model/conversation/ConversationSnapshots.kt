@@ -75,6 +75,7 @@ internal fun snapshotRows(items: List<MatrixTimelineItem>, session: SessionId): 
         val id = e.eventId?.value ?: continue
         val html = type.formatted?.takeIf { it.format == MessageFormat.HTML }?.body
         if (html != null && (html.contains("data-mx-spoiler", true) || html.contains("<details", true))) continue
+        if (html == null && "||" in type.body) continue // Never cache a possible Markdown spoiler in the startup snapshot.
         val body = html ?: type.body
         if (body.isBlank() || body.length > 16 * 1024 || id.length > 255) continue
         remaining -= body.length

@@ -248,6 +248,12 @@ fun matrixBodyFormatter(forComposer: Boolean = false): MatrixBodyStyledFormatter
                 }
             )
 
+            override fun formatHeading(attributes: HeadingAttributes, context: FormatContext) =
+                super.formatHeading(attributes, context).orEmpty() + SpanStyle(color = accentColor)
+
+            override fun formatInlineCode(context: FormatContext) =
+                super.formatInlineCode(context).orEmpty() + SpanStyle(color = accentColor)
+
             override fun formatSyntaxMarker(feature: MarkdownFeature, context: FormatContext) = listOf(
                 SpanStyle(color = syntaxColor)
             )

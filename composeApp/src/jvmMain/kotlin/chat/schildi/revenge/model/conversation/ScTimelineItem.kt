@@ -76,7 +76,7 @@ fun EventContent.messageMetadata(
         }
         plaintext != null && (allowEmpty || plaintext.isNotBlank()) -> {
             bodies?.parse(plaintext, false, allowRoomMention)
-                ?: parser.parsePlaintext(plaintext, style, allowRoomMention)
+                ?: parser.parseIncoming(plaintext, style, allowRoomMention)
         }
         else -> null
     }
@@ -119,7 +119,7 @@ class ParsedBodies {
         current[key]?.let { return it }
         val result = previous[key] ?: with(MessageFormatDefaults) {
             if (html) parser.parseHtml(body, parseStyle, roomMention)
-            else parser.parsePlaintext(body, parseStyle, roomMention)
+            else parser.parseIncoming(body, parseStyle, roomMention)
         }
         if (current.size < 512 && characters + body.length <= 256 * 1024) {
             current[key] = result
