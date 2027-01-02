@@ -73,7 +73,7 @@ fun MessageLayoutNormal(
                 BoxWithDirection(
                     mainLayoutDirection,
                     Modifier
-                        .padding(end = Dimens.Conversation.avatarItemPadding)
+                        .padding(end = Dimens.Conversation.messageAvatarGap)
                         .width(messageStyle.avatarSize)
                 ) {
                     senderAvatar()

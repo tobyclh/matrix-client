@@ -140,7 +140,7 @@ fun EventRow(
                 )
                 .background(backgroundHighlightColor, Dimens.Conversation.messageBubbleShape)
                 .drawJumpTargetDecoration(enabled = highlight == EventHighlight.JUMP_TARGET)
-                .padding(horizontal = Dimens.windowPadding)
+                .padding(horizontal = Dimens.Conversation.messageEdgePadding)
         ) {
             val threadInfo = event.threadInfo()
             EventSwipeable(focusId, event.isOwn, hasEventId = event.eventId != null) { modifier ->
@@ -291,7 +291,7 @@ fun Modifier.drawJumpTargetDecoration(
     enabled: Boolean,
 ): Modifier = if (enabled) {
     val color = MaterialTheme.colorScheme.error
-    val paddingPx = LocalDensity.current.run { Dimens.windowPadding.toPx() / 2 }
+    val paddingPx = LocalDensity.current.run { Dimens.Conversation.messageEdgePadding.toPx() / 2 }
     val widthPx = LocalDensity.current.run { Dimens.Conversation.newMessagesLineHeight.toPx() }
 
     drawBehind {

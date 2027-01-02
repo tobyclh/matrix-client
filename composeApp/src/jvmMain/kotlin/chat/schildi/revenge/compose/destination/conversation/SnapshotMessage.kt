@@ -33,7 +33,7 @@ internal fun SnapshotMessage(prepared: PreparedRow, older: SnapshotRow?, modifie
     val user = UserId(row.sender)
     val style = LocalMessageStyle.current
     Column(
-        modifier.fillMaxWidth().padding(horizontal = Dimens.windowPadding).padding(
+        modifier.fillMaxWidth().padding(horizontal = Dimens.Conversation.messageEdgePadding).padding(
             top = if (same) Dimens.Conversation.messageSameSenderPadding else Dimens.Conversation.messageOtherSenderPadding,
         ).clearAndSetSemantics { }.pointerInput(Unit) {
             awaitPointerEventScope {

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import chat.schildi.lib.preferences.scPrefPlatformSupport
 import chat.schildi.theme.rememberEmojiFontFamily
 
 object Dimens {
@@ -65,6 +66,8 @@ object Dimens {
     object Conversation {
         val avatarForState = 16.dp
         val avatarItemPadding = 12.dp
+        val messageEdgePadding = if (scPrefPlatformSupport.androidOnly) 4.dp else windowPadding
+        val messageAvatarGap = if (scPrefPlatformSupport.androidOnly) 4.dp else avatarItemPadding
         val unreadLinePadding = 8.dp
         val dayHeaderPadding = 16.dp
         val messageBubbleCornerRadius = 10.dp

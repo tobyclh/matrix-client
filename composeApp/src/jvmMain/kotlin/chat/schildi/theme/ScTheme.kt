@@ -34,7 +34,7 @@ data class MessageStyle(
     val hideSenderName: Boolean = false,
 ) {
     val avatarReservation: Dp
-        get() = if (hideAvatars) 0.dp else avatarSize + Dimens.Conversation.avatarItemPadding
+        get() = if (hideAvatars) 0.dp else avatarSize + Dimens.Conversation.messageAvatarGap
     val otherSideMarginOutgoing: Dp
         get() = otherSideMargin + avatarReservation
 
