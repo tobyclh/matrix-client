@@ -72,7 +72,7 @@ internal class ComposerSuggestionsProvider(
     canPingRoomFlow: Flow<Boolean>,
     imagePackFlow: Flow<List<ImagePackWithSource>?>,
     recentEmojiFlow: Flow<List<RecentEmoji>>,
-    threadFlow: Flow<List<ShizukoThread>?> = kotlinx.coroutines.flow.flowOf(null),
+    threadFlow: Flow<BotDirectory?> = kotlinx.coroutines.flow.flowOf(null),
 ) {
     private val rawSuggestions = combine(
         combine(queryFlow, threadFlow) { query, threads -> query to threads },
@@ -89,7 +89,7 @@ internal class ComposerSuggestionsProvider(
         val currentCompletionEntity = completion.text
         when {
             threads != null && query.type == DraftType.TEXT && currentCompletionEntity.startsWith("/") ->
-                ComposerSuggestionsState(shizukoCommands(currentCompletionEntity, completion.start).toImmutableList())
+                ComposerSuggestionsState((if (threads.herdr) herdrCommands(currentCompletionEntity, completion.start) else shizukoCommands(currentCompletionEntity, completion.start)).toImmutableList())
             currentCompletionEntity.startsWith("@") && query.allowsMention -> {
                 val search = currentCompletionEntity.substring(1)
                 // Mentions
@@ -110,7 +110,7 @@ internal class ComposerSuggestionsProvider(
                 }
                 ComposerSuggestionsState(
                     suggestions = ((if (threads != null && query.type == DraftType.TEXT)
-                        shizukoThreads(currentCompletionEntity, threads) else emptyList()) +
+                        (if (threads.herdr) herdrThreads(currentCompletionEntity, query.textContent.text.substring(0, completion.start), threads.rows) else shizukoThreads(currentCompletionEntity, threads.rows)) else emptyList()) +
                         userSuggestions + roomSuggestions).toImmutableList(),
                 )
             }
