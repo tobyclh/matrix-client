@@ -2,6 +2,9 @@ package chat.schildi.revenge.compose.destination.conversation.event
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -23,6 +26,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import chat.schildi.revenge.Dimens
+import chat.schildi.revenge.MessageFormatDefaults
+import chat.schildi.revenge.model.conversation.parseIncoming
+import chat.schildi.revenge.compose.destination.conversation.event.message.TextLikeMessageContent
 import chat.schildi.revenge.actions.ActionContext
 import chat.schildi.revenge.actions.ActionResult
 import chat.schildi.revenge.actions.CopyActions
@@ -82,6 +88,29 @@ fun EventRow(
     timestampSettings: TimestampSettings,
     modifier: Modifier = Modifier
 ) {
+    // An edited progress notice stays expandable. The final answer has its own event.
+    val progress = (event.content as? MessageContent)?.body
+    if (event.sender.value == "@herdr:" + viewModel.sessionId.value.substringAfter(':') &&
+        progress != null && progress.startsWith("Codex worked · ") && '\n' in progress) {
+        val expanded = remember(event.eventId) { mutableStateOf(false) }
+        Column(modifier.padding(horizontal = Dimens.Conversation.messageEdgePadding)) {
+            Text(
+                (if (expanded.value) "▾ " else "▸ ") + progress.substringBefore('\n'),
+                modifier = Modifier.clickable { expanded.value = !expanded.value }.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (expanded.value) {
+                val text = remember(progress) {
+                    with(MessageFormatDefaults) {
+                        parser.parseIncoming(progress.substringAfter('\n').trimStart(), parseStyle, false)
+                    }
+                }
+                TextLikeMessageContent(text, textStyle = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        return
+    }
     val backgroundHighlightColor = animateColorAsState(
         if (highlight == EventHighlight.ACTION_TARGET) {
             MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
